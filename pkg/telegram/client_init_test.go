@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestInitClientRechazaAPIIDInvalidoSinDestruirEstado cubre el fix SEC-01:
@@ -104,4 +105,18 @@ func TestShouldDisableIPv6(t *testing.T) {
 		t.Error("shouldDisableIPv6() debe ser true con TGDL_DISABLE_IPV6=true")
 	}
 	os.Unsetenv("TGDL_DISABLE_IPV6")
+}
+
+// TestBaseOptionsAguantaRedesLentas protege el arreglo de las descargas que
+// se cortaban con «retryUntilAck: retry limit reached after 5 attempts» en
+// wifis lentas: con los valores por defecto de gotd (5 s × 5) una cola de
+// bloques de 512 KB tras una VPN superaba el plazo.
+func TestBaseOptionsAguantaRedesLentas(t *testing.T) {
+	opts := (&ClientManager{}).baseOptions(1)
+	if opts.RetryInterval < 10*time.Second {
+		t.Fatalf("RetryInterval demasiado corto: %s", opts.RetryInterval)
+	}
+	if budget := opts.RetryInterval * time.Duration(opts.MaxRetries); budget < 60*time.Second {
+		t.Fatalf("margen total de confirmación demasiado corto: %s", budget)
+	}
 }

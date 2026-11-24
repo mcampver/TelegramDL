@@ -447,6 +447,23 @@ func (cm *ClientManager) initClientLocked(apiIDStr, apiHash string) error {
 	return nil
 }
 
+// AckRetryInterval y AckMaxRetries fijan cuánto aguanta gotd sin recibir la
+// confirmación de una petición antes de darla por perdida.
+//
+// Los valores por defecto (5 s × 5 = 25 s) rompían las descargas en redes
+// lentas o con pérdidas (wifis públicas, túneles VPN): cada conexión lleva
+// varias respuestas de 512 KB en cola y la de un bloque llega detrás de
+// megas de otros. gotd veía pasar los 5 s, reenviaba la petición (más datos
+// en la misma cola) y a los 25 s abortaba con «retryUntilAck: retry limit
+// reached after 5 attempts». TCP no pierde mensajes sin cerrar la conexión,
+// y una conexión muerta ya la detectan los pings de gotd (OnDead), así que
+// esperar más no esconde caídas: solo evita reenvíos que agravan la cola.
+// 15 s × 6 = 90 s de margen.
+const (
+	AckRetryInterval = 15 * time.Second
+	AckMaxRetries    = 6
+)
+
 func (cm *ClientManager) baseOptions(gen uint64) telegram.Options {
 	return telegram.Options{
 		SessionStorage: &session.FileStorage{Path: cm.sessionPath},
@@ -456,8 +473,10 @@ func (cm *ClientManager) baseOptions(gen uint64) telegram.Options {
 			AppVersion:    config.AppVersion,
 			LangCode:      "es",
 		},
-		Clock:  cm.clock,
-		Logger: &telegramNetworkLogger{},
+		Clock:         cm.clock,
+		Logger:        &telegramNetworkLogger{},
+		RetryInterval: AckRetryInterval,
+		MaxRetries:    AckMaxRetries,
 		OnDead: func(err error) {
 			cm.mu.Lock()
 			if cm.generation == gen && !errors.Is(err, context.Canceled) {

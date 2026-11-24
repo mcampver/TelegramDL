@@ -245,6 +245,13 @@ var messagesEN = map[string]string{
 	"downloads.errFileRef":         "the file reference expired; a retry is needed",
 	"downloads.errInterrupted":     "the download was interrupted unexpectedly",
 
+	// Slow network adaptation (blocks in flight, see pkg/downloader/congestion.go)
+	"downloads.congestionDown":      "Slow network: reducing simultaneous blocks to %d (was %d)",
+	"downloads.congestionDetail":    "A block took %s to arrive · recovers on its own once the network responds",
+	"downloads.congestionRecovered": "Network responding well: simultaneous blocks back to %d",
+	"downloads.ackTimeoutRetry":     "Telegram did not acknowledge a block in time; requesting it again (%d of %d)",
+	"downloads.ackTimeoutDetail":    "Block at byte %d · %v",
+
 	// Download engine, internal traces ([DOWNLOADER]/[ENGINE] tags)
 	"downloader.saveStateError":      "error saving download state to the DB: %v",
 	"downloader.deleteChunksError":   "error deleting chunks from the DB: %v",
