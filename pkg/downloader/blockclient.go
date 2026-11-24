@@ -39,24 +39,44 @@ import (
 // Ocho por conexión permite que las descargas con pocos workers trabajen a
 // pleno rendimiento mientras se mantiene un límite razonable cuando se usan
 // muchas descargas a la vez.
+//
+// Es el techo: el límite real lo ajusta inFlightBlocks según lo que tarden
+// los bloques (ver congestion.go), y en redes lentas baja hasta
+// minInFlightBlocks.
 var maxInFlightBlocks = telegram.DownloadConnections * 8
 
 // inFlightBlocks reparte esas ranuras entre todos los workers del programa.
-var inFlightBlocks = make(chan struct{}, maxInFlightBlocks)
+var inFlightBlocks = newAdaptiveLimiter(minInFlightBlocks, maxInFlightBlocks)
 
 func acquireSlot(ctx context.Context) error {
-	select {
-	case inFlightBlocks <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return inFlightBlocks.acquire(ctx)
 }
 
 func releaseSlot() {
-	select {
-	case <-inFlightBlocks:
-	default:
+	inFlightBlocks.release()
+}
+
+// maxAckTimeoutRetries es cuántas veces se vuelve a pedir un bloque cuyo
+// envío gotd dio por perdido (retry limit reached) antes de rendirse. Cada
+// vez el límite de bloques en vuelo ya se ha reducido, así que el reintento
+// sale con menos cola delante.
+const maxAckTimeoutRetries = 3
+
+// logLimitChange deja rastro en el registro de cada cambio del límite, que
+// es la única forma de ver desde el panel que la descarga se está adaptando
+// a una red lenta.
+func logLimitChange(change limitChange, elapsed time.Duration) {
+	if !change.changed {
+		return
+	}
+	if change.current < change.previous {
+		logbus.Warn(logbus.CatDownloads,
+			i18n.T("downloads.congestionDown", change.current, change.previous),
+			i18n.T("downloads.congestionDetail", elapsed.Round(100*time.Millisecond)))
+		return
+	}
+	if change.current == maxInFlightBlocks {
+		logbus.Info(logbus.CatDownloads, i18n.T("downloads.congestionRecovered", change.current), "")
 	}
 }
 
@@ -250,6 +270,9 @@ func (c blockClient) UploadGetFile(ctx context.Context, request *tg.UploadGetFil
 		// siguiente migración apunta a uno ya visitado (p. ej. DC2→DC3→DC2).
 		migrations int
 		visitedDCs = make(map[int]bool)
+		// ackTimeouts cuenta los bloques que gotd dio por perdidos en esta
+		// petición; se reintentan aparte de los FLOOD_WAIT.
+		ackTimeouts int
 	)
 
 	for attempt := 0; attempt < maxFloodAttempts; attempt++ {
@@ -261,11 +284,30 @@ func (c blockClient) UploadGetFile(ctx context.Context, request *tg.UploadGetFil
 		}
 
 		client := c.currentClient()
+		started := time.Now()
 		resp, err = client.UploadGetFile(ctx, request)
+		elapsed := time.Since(started)
 		releaseSlot()
 
 		if err == nil {
+			logLimitChange(inFlightBlocks.observe(elapsed), elapsed)
 			return resp, nil
+		}
+
+		// gotd no recibió la confirmación a tiempo: la cola de la red es más
+		// larga de lo que el enlace vacía. Se reduce el límite y se vuelve a
+		// pedir el mismo bloque en vez de tirar abajo toda la descarga.
+		if isAckTimeout(err) && ctx.Err() == nil {
+			logLimitChange(inFlightBlocks.congested(), elapsed)
+			if ackTimeouts < maxAckTimeoutRetries {
+				ackTimeouts++
+				logbus.Warn(logbus.CatDownloads,
+					i18n.T("downloads.ackTimeoutRetry", ackTimeouts, maxAckTimeoutRetries),
+					i18n.T("downloads.ackTimeoutDetail", request.Offset, err))
+				attempt--
+				continue
+			}
+			return resp, err
 		}
 
 		if targetDC := detectFileMigrate(err); targetDC > 0 && c.state != nil && c.state.clientMgr != nil {
