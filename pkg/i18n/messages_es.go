@@ -256,6 +256,13 @@ var messagesES = map[string]string{
 	"downloads.diskReserveReachedDetail": "Espacio libre actual: %s",
 	"downloads.diskCheckFailed":          "No se pudo comprobar el espacio libre del disco",
 
+	// Adaptación a redes lentas (bloques en vuelo, ver pkg/downloader/congestion.go)
+	"downloads.congestionDown":      "Red lenta: se reducen los bloques simultáneos a %d (antes %d)",
+	"downloads.congestionDetail":    "Un bloque tardó %s en llegar · se recupera solo cuando la red responda",
+	"downloads.congestionRecovered": "La red responde bien: bloques simultáneos de vuelta a %d",
+	"downloads.ackTimeoutRetry":     "Telegram no confirmó un bloque a tiempo; se vuelve a pedir (%d de %d)",
+	"downloads.ackTimeoutDetail":    "Bloque en el byte %d · %v",
+
 	// Motor de descarga, trazas internas (tags [DOWNLOADER]/[ENGINE])
 	"downloader.saveStateError":      "error guardando estado de descarga en BD: %v",
 	"downloader.deleteChunksError":   "error eliminando chunks de BD: %v",
