@@ -50,6 +50,15 @@ func isRetryableDownloadError(err error) bool {
 	if errors.Is(err, errDiskReserve) {
 		return false
 	}
+	// Errores que un ejecutor externo marca como definitivos (YouTube pide
+	// iniciar sesión, vídeo privado...) y la falta de ejecutor registrado.
+	if errors.Is(err, errNoExternalExecutor) {
+		return false
+	}
+	var permanent interface{ Permanent() bool }
+	if errors.As(err, &permanent) && permanent.Permanent() {
+		return false
+	}
 	message := strings.ToLower(err.Error())
 	for _, permanent := range []string{
 		"message not found",

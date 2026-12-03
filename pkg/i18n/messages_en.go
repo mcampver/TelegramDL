@@ -513,4 +513,23 @@ var messagesEN = map[string]string{
 	// Server-specific errors (pkg/server)
 	"server.shutdownToolNotFound": "no shutdown tool found (systemctl/shutdown)",
 	"server.openErrorCode":        "code %d (%v)",
+
+	// YouTube (pkg/youtube)
+	"youtube.logContext":         "Source: %s · %s",
+	"youtube.installed":          "yt-dlp %s installed",
+	"youtube.installFailed":      "Could not install yt-dlp",
+	"youtube.queued":             "YouTube: \"%s\" added to the queue",
+	"youtube.queuedParts":        "YouTube: \"%s\" added to the queue in %d parts",
+	"youtube.partFileName":       "%s - part %s of %s",
+	"youtube.errNotInstalled":    "yt-dlp is not installed. Install it from the YouTube view.",
+	"youtube.errFFmpeg":          "ffmpeg is required for this quality or to split into parts. Install it (for example, winget install ffmpeg) and try again.",
+	"youtube.errInvalidURL":      "The link is not a YouTube video.",
+	"youtube.errBotCheck":        "YouTube asks to sign in to confirm you are not a bot. This usually happens on a VPN or shared IP: turn it off and try again.",
+	"youtube.errUnknownFormat":   "The selected quality is no longer available for this video.",
+	"youtube.errLive":            "Live streams cannot be downloaded.",
+	"youtube.errNoFormats":       "YouTube offers no downloadable format for this video.",
+	"youtube.errQueueFull":       "The download queue is full. Wait for it to move and try again.",
+	"youtube.errPartSize":        "Each part must be at least %d MB.",
+	"youtube.errUnknownDuration": "The video duration is unknown, so it cannot be split into parts.",
+	"youtube.errChecksum":        "The yt-dlp download does not match the published checksum; it was discarded.",
 }

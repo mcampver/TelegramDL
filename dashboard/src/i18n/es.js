@@ -30,6 +30,7 @@ export default {
     scanner: 'Histórico',
     logs: 'Logs',
     settings: 'Ajustes',
+    youtube: 'YouTube',
     openMenu: 'Abrir menú'
   },
 
@@ -727,6 +728,54 @@ export default {
     downloadItemError: 'Error descargando {id}:',
     updateNameError: 'Error actualizando nombre para {id}:',
     audioBlocked: 'Audio bloqueado por el navegador:'
+  },
+
+  youtube: {
+    kicker: 'YouTube',
+    title: 'Descargar vídeos de YouTube',
+    text: 'Pega un enlace, elige la calidad y, si el vídeo es grande, divídelo en partes que se descargan, pausan y reintentan por separado.',
+    inputPlaceholder: 'https://www.youtube.com/watch?v=…',
+    inputAria: 'Enlace de YouTube',
+    probe: 'Ver calidades',
+    probing: 'Leyendo el vídeo…',
+    toolsTitle: 'Herramientas',
+    ytdlp: 'yt-dlp',
+    ffmpeg: 'ffmpeg',
+    jsRuntime: 'Runtime JavaScript',
+    notFound: 'No encontrado',
+    found: 'Encontrado',
+    managed: 'gestionado por la app',
+    install: 'Instalar yt-dlp',
+    update: 'Actualizar yt-dlp',
+    installing: 'Descargando yt-dlp…',
+    installed: 'yt-dlp {version} listo',
+    ffmpegHint:
+      'Sin ffmpeg solo se pueden bajar las calidades que ya traen vídeo y audio juntos, y no se puede dividir en partes. Instálalo con: winget install ffmpeg',
+    jsHint:
+      'YouTube exige resolver un desafío JavaScript: sin deno, node o bun, yt-dlp verá menos calidades.',
+    by: 'de {name}',
+    duration: 'Duración: {d}',
+    qualityTitle: 'Calidad',
+    audioOnly: 'Solo audio',
+    hdr: 'HDR',
+    needsFFmpeg: 'Necesita ffmpeg',
+    noMerge: 'Sin ffmpeg',
+    approx: '≈ {size}',
+    unknownSize: 'tamaño desconocido',
+    splitLabel: 'Dividir en partes',
+    splitHint:
+      'Cada parte es un archivo reproducible por sí solo y una descarga independiente en la cola: si una falla o la pausas, las demás siguen. Los cortes caen en fotogramas clave, así que dos partes pueden solaparse un segundo.',
+    partSize: 'Tamaño de cada parte',
+    partsSummary: '{n} partes de ~{size} y {duration} cada una',
+    onePart: 'Con ese tamaño sale una sola parte: se descargará entero.',
+    partTooSmall: 'Mínimo {min} MB por parte.',
+    destination: 'Se guarda en {path}',
+    download: 'Descargar',
+    adding: 'Añadiendo…',
+    queued: '«{title}» añadido a la cola',
+    queuedParts: '«{title}» añadido a la cola en {n} partes',
+    seeDownloads: 'Sigue el progreso en Descargas.',
+    notInstalled: 'Instala yt-dlp para empezar.'
   },
 
   tray: {

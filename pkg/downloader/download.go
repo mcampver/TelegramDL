@@ -38,6 +38,12 @@ func (e *Engine) resolveItemMetadata(itemID string) {
 	itemData := *item
 	e.mu.RUnlock()
 
+	// Las tareas externas no tienen mensaje de Telegram que consultar: su
+	// nombre y tamaño los pone el servicio que las encola.
+	if IsExternalItem(itemData) {
+		return
+	}
+
 	// Si ya tiene nombre real y tamaño, no hacer nada.
 	//
 	// La comprobación va ANTES del semáforo. Antes iba después, así que un rango
@@ -143,6 +149,10 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 	e.mu.RUnlock()
 	if !exists {
 		return errors.New("download not found")
+	}
+
+	if IsExternalItem(itemData) {
+		return e.executeExternal(ctx, itemID, itemData)
 	}
 
 	if err := e.clientMgr.WaitReady(ctx); err != nil {

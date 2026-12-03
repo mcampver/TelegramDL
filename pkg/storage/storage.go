@@ -211,6 +211,15 @@ func (s *Storage) initSchema() error {
 		proxy_secret TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL DEFAULT 0
 	);
+
+	-- Parámetros de las descargas que no salen de Telegram (YouTube): el
+	-- servicio que las ejecuta guarda aquí su JSON. Ver external_tasks.go.
+	CREATE TABLE IF NOT EXISTS external_tasks (
+		download_id TEXT PRIMARY KEY,
+		source TEXT NOT NULL DEFAULT '',
+		payload TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL DEFAULT 0
+	);
 	`
 
 	if _, err := s.db.Exec(schema); err != nil {
@@ -1085,6 +1094,10 @@ func (s *Storage) DeleteDownload(id string) error {
 	defer s.mu.Unlock()
 
 	_, err := s.db.Exec("DELETE FROM downloads WHERE id=?", id)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("DELETE FROM external_tasks WHERE download_id=?", id)
 	return err
 }
 
@@ -1219,6 +1232,9 @@ func (s *Storage) deleteFinishedAndOrphanChunks() (int64, error) {
 	// Esto soluciona casos donde las descargas se borraron pero los chunks quedaron atrás.
 	if _, err := s.db.Exec("DELETE FROM download_chunks WHERE download_id NOT IN (SELECT id FROM downloads)"); err != nil {
 		return 0, fmt.Errorf("error al borrar chunks huérfanos: %w", err)
+	}
+	if err := s.deleteOrphanExternalTasksLocked(); err != nil {
+		return 0, err
 	}
 
 	return rows, nil

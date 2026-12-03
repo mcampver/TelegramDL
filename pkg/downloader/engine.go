@@ -85,6 +85,9 @@ type Engine struct {
 	messageCache       map[string]*tg.Message
 	chatMsgMap         map[string]string
 	queuedIDs          map[string]bool
+	// externalExecutors ejecuta las descargas que no salen de Telegram,
+	// indexadas por Source (ver external.go).
+	externalExecutors map[string]ExternalExecutor
 
 	// Contadores de la sesión en curso: solo cuentan lo que ocurre desde que
 	// se arranca la aplicación, así que el «COMPLETADAS en esta sesión» del
@@ -180,11 +183,18 @@ func NewEngine(cm *telegram.ClientManager, st *storage.Storage, cfg config.Confi
 				}
 				copyItem := item
 				eng.downloads[id] = &copyItem
-				key := fmt.Sprintf("%d:%d", item.ChatID, item.MessageID)
-				eng.chatMsgMap[key] = id
+				external := IsExternalItem(copyItem)
+				if !external {
+					key := fmt.Sprintf("%d:%d", item.ChatID, item.MessageID)
+					eng.chatMsgMap[key] = id
+				}
 				if copyItem.Status == "queued" {
 					eng.queuedIDs[id] = true
-					eng.launchDownloadJob(id)
+					// Las externas esperan a que su servicio se registre
+					// (RegisterExternalExecutor las arranca entonces).
+					if !external {
+						eng.launchDownloadJob(id)
+					}
 				}
 			}
 		}

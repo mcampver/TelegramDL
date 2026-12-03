@@ -514,4 +514,23 @@ var messagesES = map[string]string{
 	// Errores específicos del servidor (pkg/server)
 	"server.shutdownToolNotFound": "no se encontró ninguna herramienta de apagado (systemctl/shutdown)",
 	"server.openErrorCode":        "código %d (%v)",
+
+	// YouTube (pkg/youtube)
+	"youtube.logContext":         "Origen: %s · %s",
+	"youtube.installed":          "yt-dlp %s instalado",
+	"youtube.installFailed":      "No se pudo instalar yt-dlp",
+	"youtube.queued":             "YouTube: «%s» añadido a la cola",
+	"youtube.queuedParts":        "YouTube: «%s» añadido a la cola en %d partes",
+	"youtube.partFileName":       "%s - parte %s de %s",
+	"youtube.errNotInstalled":    "yt-dlp no está instalado. Instálalo desde la vista YouTube.",
+	"youtube.errFFmpeg":          "Hace falta ffmpeg para esta calidad o para dividir en partes. Instálalo (por ejemplo, winget install ffmpeg) y vuelve a intentarlo.",
+	"youtube.errInvalidURL":      "El enlace no es un vídeo de YouTube.",
+	"youtube.errBotCheck":        "YouTube pide iniciar sesión para confirmar que no eres un bot. Suele pasar con VPN o IP compartida: desactívala y vuelve a intentarlo.",
+	"youtube.errUnknownFormat":   "La calidad elegida ya no está disponible para este vídeo.",
+	"youtube.errLive":            "Las emisiones en directo no se pueden descargar.",
+	"youtube.errNoFormats":       "YouTube no ofrece ningún formato descargable para este vídeo.",
+	"youtube.errQueueFull":       "La cola de descargas está llena. Espera a que avance y vuelve a intentarlo.",
+	"youtube.errPartSize":        "El tamaño de cada parte debe ser de al menos %d MB.",
+	"youtube.errUnknownDuration": "No se conoce la duración del vídeo, así que no se puede dividir en partes.",
+	"youtube.errChecksum":        "La descarga de yt-dlp no coincide con la suma publicada; se ha descartado.",
 }

@@ -37,6 +37,7 @@ import (
 	"tgdown/pkg/storage"
 	"tgdown/pkg/telegram"
 	"tgdown/pkg/updater"
+	"tgdown/pkg/youtube"
 )
 
 type Server struct {
@@ -46,6 +47,7 @@ type Server struct {
 	listener   *listener.ListenerEngine
 	scanner    *scanner.ScannerService
 	updater    *updater.AppUpdater
+	youtube    *youtube.Service
 	config     config.Config
 	assets     fs.FS
 
@@ -1374,6 +1376,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/clear-history", s.handleClearHistory)
 	mux.HandleFunc("/api/open", s.handleOpenDownload)
 	mux.HandleFunc("/api/open-folder", s.handleOpenFolder)
+
+	// YouTube (ver youtube.go)
+	s.registerYouTubeRoutes(mux)
 
 	// Settings
 	mux.HandleFunc("/api/settings", s.handleSettings)

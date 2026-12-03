@@ -28,6 +28,7 @@ export default {
     scanner: 'Historical',
     logs: 'Logs',
     settings: 'Settings',
+    youtube: 'YouTube',
     openMenu: 'Open menu'
   },
 
@@ -715,6 +716,54 @@ export default {
     downloadItemError: 'Error downloading {id}:',
     updateNameError: 'Error updating name for {id}:',
     audioBlocked: 'Audio blocked by browser:'
+  },
+
+  youtube: {
+    kicker: 'YouTube',
+    title: 'Download YouTube videos',
+    text: 'Paste a link, pick a quality and, for big videos, split them into parts that download, pause and retry on their own.',
+    inputPlaceholder: 'https://www.youtube.com/watch?v=…',
+    inputAria: 'YouTube link',
+    probe: 'Show qualities',
+    probing: 'Reading the video…',
+    toolsTitle: 'Tools',
+    ytdlp: 'yt-dlp',
+    ffmpeg: 'ffmpeg',
+    jsRuntime: 'JavaScript runtime',
+    notFound: 'Not found',
+    found: 'Found',
+    managed: 'managed by the app',
+    install: 'Install yt-dlp',
+    update: 'Update yt-dlp',
+    installing: 'Downloading yt-dlp…',
+    installed: 'yt-dlp {version} ready',
+    ffmpegHint:
+      'Without ffmpeg you can only get the qualities that already bundle video and audio, and you cannot split into parts. Install it with: winget install ffmpeg',
+    jsHint:
+      'YouTube requires solving a JavaScript challenge: without deno, node or bun, yt-dlp will see fewer qualities.',
+    by: 'by {name}',
+    duration: 'Duration: {d}',
+    qualityTitle: 'Quality',
+    audioOnly: 'Audio only',
+    hdr: 'HDR',
+    needsFFmpeg: 'Needs ffmpeg',
+    noMerge: 'No ffmpeg',
+    approx: '≈ {size}',
+    unknownSize: 'unknown size',
+    splitLabel: 'Split into parts',
+    splitHint:
+      'Each part is a file you can play on its own and a separate download in the queue: if one fails or you pause it, the others keep going. Cuts land on keyframes, so two parts may overlap by a second.',
+    partSize: 'Size of each part',
+    partsSummary: '{n} parts of ~{size} and {duration} each',
+    onePart: 'That size gives a single part: it will download whole.',
+    partTooSmall: 'At least {min} MB per part.',
+    destination: 'Saved to {path}',
+    download: 'Download',
+    adding: 'Adding…',
+    queued: '"{title}" added to the queue',
+    queuedParts: '"{title}" added to the queue in {n} parts',
+    seeDownloads: 'Follow the progress in Downloads.',
+    notInstalled: 'Install yt-dlp to get started.'
   },
 
   tray: {

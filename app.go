@@ -24,6 +24,7 @@ import (
 	"tgdown/pkg/storage"
 	"tgdown/pkg/telegram"
 	"tgdown/pkg/updater"
+	"tgdown/pkg/youtube"
 )
 
 //go:embed build/appicon.png
@@ -40,6 +41,7 @@ type App struct {
 	listener   *listener.ListenerEngine
 	updater    *updater.AppUpdater
 	server     *server.Server
+	youtube    *youtube.Service
 	// config es la copia que consume la bandeja del sistema (MinimizeToTray).
 	// El diálogo de carpetas NO la usa: pregunta al servidor con GetConfig()
 	// para no quedarse congelado en el valor de arranque (SEC-40).
@@ -130,6 +132,13 @@ func NewApp(assets fs.FS) (*App, error) {
 		}
 	})
 	app.server = srv
+
+	// YouTube: el servicio ejecuta sus tareas dentro del mismo motor de
+	// descargas (cola, pausa, persistencia) y la API REST lo expone al panel.
+	yt := youtube.New(filepath.Join(config.DataDir, "bin"), st, eng)
+	eng.RegisterExternalExecutor(youtube.Source, yt)
+	srv.SetYouTube(yt)
+	app.youtube = yt
 
 	cm.SetOnProxyFailed(func(err error) {
 		srv.DisableProxyInConfig(err)

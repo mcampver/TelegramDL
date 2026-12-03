@@ -1,0 +1,557 @@
+package youtube
+
+// Servicio de YouTube: lee las calidades de un vídeo, encola su descarga (en
+// una pieza o en partes por tiempo) en el motor de descargas y ejecuta cada
+// tarea con yt-dlp cuando el motor le da turno.
+//
+// Contrato con el resto de la app:
+//   - Probe / Queue / Status / Install los llaman la API REST y los bindings
+//     de Wails.
+//   - Execute lo llama el motor (downloader.ExternalExecutor) para las tareas
+//     con Source == "youtube".
+//   - Los parámetros de cada tarea viven en storage.external_tasks como JSON.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"tgdown/pkg/config"
+	"tgdown/pkg/downloader"
+	"tgdown/pkg/i18n"
+	"tgdown/pkg/logbus"
+	"tgdown/pkg/storage"
+)
+
+// Source es el valor de DownloadItem.Source para las tareas de YouTube.
+const Source = "youtube"
+
+// SubFolder es la carpeta (dentro de la de descargas) donde caen los vídeos.
+const SubFolder = "YouTube"
+
+// MinPartSizeMB es el tamaño mínimo de parte que se acepta.
+const MinPartSizeMB = 10
+
+// probeCacheTTL es cuánto vale la información leída de un vídeo. Las URL de
+// los formatos caducan a las pocas horas, pero aquí solo se guardan las
+// calidades y la duración, que no cambian.
+const probeCacheTTL = 15 * time.Minute
+
+// TaskStore guarda los parámetros de cada tarea (storage.Storage lo cumple).
+type TaskStore interface {
+	SaveExternalTask(downloadID, source, payload string) error
+	LoadExternalTask(downloadID string) (string, error)
+	DeleteExternalTask(downloadID string) error
+}
+
+// Queuer encola descargas (downloader.Engine lo cumple).
+type Queuer interface {
+	QueueItem(item storage.DownloadItem) string
+}
+
+// Errores de cara al usuario.
+var (
+	ErrNotInstalled  = errors.New("yt-dlp is not installed")
+	ErrFFmpegMissing = errors.New("ffmpeg is required for this quality or to split into parts")
+	ErrUnknownFormat = errors.New("the selected quality is not available for this video")
+	ErrQueueFull     = errors.New("download queue is full")
+)
+
+type cachedInfo struct {
+	info VideoInfo
+	at   time.Time
+}
+
+// Service es el servicio de YouTube.
+type Service struct {
+	binDir string
+	store  TaskStore
+	queue  Queuer
+
+	// command crea el proceso de yt-dlp; los tests lo sustituyen por un
+	// proceso de ayuda que imita a yt-dlp.
+	command func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// httpClient se usa para instalar yt-dlp.
+	httpClient *http.Client
+
+	mu        sync.Mutex
+	cache     map[string]cachedInfo
+	installMu sync.Mutex
+}
+
+// New crea el servicio. binDir es la carpeta gestionada de ejecutables.
+func New(binDir string, store TaskStore, queue Queuer) *Service {
+	return &Service{
+		binDir:  binDir,
+		store:   store,
+		queue:   queue,
+		command: exec.CommandContext,
+		cache:   map[string]cachedInfo{},
+	}
+}
+
+// Status devuelve lo que hay instalado.
+func (s *Service) Status(ctx context.Context) Binaries {
+	return Detect(ctx, s.binDir)
+}
+
+// Install descarga (o actualiza) yt-dlp en la carpeta gestionada.
+func (s *Service) Install(ctx context.Context) (Binaries, error) {
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
+	path, err := Install(ctx, s.httpClient, s.binDir)
+	if err != nil {
+		logbus.Error(logbus.CatDownloads, i18n.T("youtube.installFailed"), err.Error())
+		return Detect(ctx, s.binDir), err
+	}
+	b := Detect(ctx, s.binDir)
+	logbus.Info(logbus.CatDownloads, i18n.T("youtube.installed", b.YtDlpVersion), path)
+	return b, nil
+}
+
+func (s *Service) runOptions(destDir string) RunOptions {
+	flag, _ := detectJSRuntime(s.binDir)
+	ffmpeg, _ := locate(s.binDir, "ffmpeg")
+	o := RunOptions{DestDir: destDir, JSRuntime: flag}
+	if ffmpeg != "" {
+		o.FFmpegDir = filepath.Dir(ffmpeg)
+	}
+	return o
+}
+
+// Probe lee las calidades de un vídeo.
+func (s *Service) Probe(ctx context.Context, rawURL string) (VideoInfo, error) {
+	id, err := ParseVideoURL(rawURL)
+	if err != nil {
+		return VideoInfo{}, err
+	}
+	s.mu.Lock()
+	if c, ok := s.cache[id]; ok && time.Since(c.at) < probeCacheTTL {
+		s.mu.Unlock()
+		return c.info, nil
+	}
+	s.mu.Unlock()
+
+	ytdlp, _ := locate(s.binDir, "yt-dlp")
+	if ytdlp == "" {
+		return VideoInfo{}, ErrNotInstalled
+	}
+	pctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	cmd := s.command(pctx, ytdlp, ProbeArgs(id, s.runOptions(""))...)
+	hideWindow(cmd)
+	prepareKill(cmd)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &limitedBuffer{limit: 64 << 10, buf: &stderr}
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return VideoInfo{}, ctx.Err()
+		}
+		return VideoInfo{}, ClassifyError(ExtractError(stderr.String()))
+	}
+	info, err := ParseInfo(stdout.Bytes())
+	if err != nil {
+		return VideoInfo{}, err
+	}
+	if info.ID == "" {
+		info.ID = id
+	}
+	s.mu.Lock()
+	s.cache[id] = cachedInfo{info: info, at: time.Now()}
+	s.mu.Unlock()
+	return info, nil
+}
+
+// QueueRequest es lo que manda el panel para encolar una descarga.
+type QueueRequest struct {
+	URL      string `json:"url"`
+	FormatID string `json:"format_id"`
+	Split    bool   `json:"split"`
+	// PartSizeMB es el tamaño aproximado de cada parte en MB (1 MB = 1024²).
+	PartSizeMB int64 `json:"part_size_mb"`
+}
+
+// QueueResult es la respuesta al encolar.
+type QueueResult struct {
+	JobID string   `json:"job_id"`
+	IDs   []string `json:"ids"`
+	Parts int      `json:"parts"`
+}
+
+// Queue encola la descarga de un vídeo, entera o en partes.
+func (s *Service) Queue(ctx context.Context, req QueueRequest) (QueueResult, error) {
+	info, err := s.Probe(ctx, req.URL)
+	if err != nil {
+		return QueueResult{}, err
+	}
+	opt, ok := info.FindOption(strings.TrimSpace(req.FormatID))
+	if !ok {
+		return QueueResult{}, ErrUnknownFormat
+	}
+	ffmpeg, _ := locate(s.binDir, "ffmpeg")
+	if ffmpeg == "" && (opt.NeedsMerge || req.Split) {
+		return QueueResult{}, ErrFFmpegMissing
+	}
+
+	tasks, err := PlanTasks(info, opt, req.Split, req.PartSizeMB)
+	if err != nil {
+		return QueueResult{}, err
+	}
+
+	jobID := config.NewID()
+	now := float64(time.Now().UnixNano()) / 1e9
+	result := QueueResult{JobID: jobID, Parts: len(tasks)}
+	kind := "video"
+	if opt.AudioOnly {
+		kind = "audio"
+	}
+	sub := SubFolder
+	if len(tasks) > 1 {
+		sub = SubFolder + "/" + downloader.SanitizeFileName(shortTitle(info.Title)+" ["+info.ID+"]")
+	}
+
+	for i, t := range tasks {
+		payload, _ := json.Marshal(t)
+		id := config.NewID()
+		// La tarea se guarda ANTES de encolar: el motor puede arrancarla en
+		// cuanto entra en la cola y Execute tiene que encontrarla.
+		if err := s.store.SaveExternalTask(id, Source, string(payload)); err != nil {
+			return result, err
+		}
+		item := storage.DownloadItem{
+			ID:               id,
+			JobID:            jobID,
+			FileName:         t.FileName(),
+			OriginalFileName: info.Title,
+			Kind:             kind,
+			Source:           Source,
+			SubFolder:        sub,
+			TotalBytes:       t.EstBytes,
+			TotalStr:         config.FormatBytes(float64(t.EstBytes)),
+			// Un milisegundo entre partes: la cola ordena por CreatedAt y
+			// así las partes salen en orden.
+			CreatedAt: now + float64(i)*1e-3,
+		}
+		if got := s.queue.QueueItem(item); got == "" {
+			_ = s.store.DeleteExternalTask(id)
+			if len(result.IDs) == 0 {
+				return result, ErrQueueFull
+			}
+			break
+		}
+		result.IDs = append(result.IDs, id)
+	}
+	if len(tasks) > 1 {
+		logbus.Info(logbus.CatDownloads, i18n.T("youtube.queuedParts", info.Title, len(result.IDs)), opt.FormatID)
+	} else {
+		logbus.Info(logbus.CatDownloads, i18n.T("youtube.queued", info.Title), opt.FormatID)
+	}
+	return result, nil
+}
+
+// maxTitleRunes acota el título en los nombres de archivo para que el nombre
+// completo (con ID, número de parte y extensión) quepa en el límite.
+const maxTitleRunes = 120
+
+func shortTitle(title string) string {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "video"
+	}
+	if utf8.RuneCountInString(title) > maxTitleRunes {
+		r := []rune(title)
+		title = strings.TrimSpace(string(r[:maxTitleRunes]))
+	}
+	return title
+}
+
+// PlanTasks convierte la elección del usuario en tareas: una sola, o una por
+// parte si se pidió dividir y sale más de una.
+func PlanTasks(info VideoInfo, opt Option, split bool, partSizeMB int64) ([]Task, error) {
+	base := Task{
+		VideoID:    info.ID,
+		Title:      info.Title,
+		FormatID:   opt.FormatID,
+		Container:  opt.Container,
+		NeedsMerge: opt.NeedsMerge,
+		Duration:   info.Duration,
+		EstBytes:   opt.Size,
+	}
+	stem := shortTitle(info.Title) + " [" + info.ID + "]"
+	if !split {
+		base.BaseName = downloader.SanitizeFileName(stem)
+		return []Task{base}, nil
+	}
+	if partSizeMB < MinPartSizeMB {
+		return nil, permanent(fmt.Errorf("%w (min %d MB)", ErrInvalidPartSize, MinPartSizeMB))
+	}
+	parts, err := PlanParts(info.Duration, opt.Size, partSizeMB<<20)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 1 {
+		base.BaseName = downloader.SanitizeFileName(stem)
+		return []Task{base}, nil
+	}
+	width := len(fmt.Sprint(len(parts)))
+	tasks := make([]Task, len(parts))
+	for i := range parts {
+		p := parts[i]
+		t := base
+		t.Part = &p
+		t.EstBytes = p.EstBytes
+		t.BaseName = downloader.SanitizeFileName(i18n.T("youtube.partFileName",
+			stem, fmt.Sprintf("%0*d", width, p.Index), fmt.Sprintf("%0*d", width, p.Count)))
+		tasks[i] = t
+	}
+	return tasks, nil
+}
+
+// Execute descarga una tarea. Lo llama el motor de descargas.
+func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progress downloader.ExternalProgressFunc) (string, error) {
+	raw, err := s.store.LoadExternalTask(job.Item.ID)
+	if err != nil {
+		return "", permanent(err)
+	}
+	var task Task
+	if err := json.Unmarshal([]byte(raw), &task); err != nil {
+		return "", permanent(err)
+	}
+	if _, err := ParseVideoURL(CanonicalURL(task.VideoID)); err != nil {
+		return "", permanent(err)
+	}
+
+	ytdlp, _ := locate(s.binDir, "yt-dlp")
+	if ytdlp == "" {
+		return "", permanent(ErrNotInstalled)
+	}
+	opts := s.runOptions(job.DestDir)
+	opts.RateLimit = job.RateLimit
+	opts.Overwrite = job.Overwrite
+	if opts.FFmpegDir == "" && (task.NeedsMerge || task.Part != nil) {
+		return "", permanent(ErrFFmpegMissing)
+	}
+
+	final := filepath.Join(job.DestDir, task.FileName())
+	if !job.Overwrite {
+		if st, err := os.Stat(final); err == nil && !st.IsDir() {
+			return final, downloader.ErrAlreadyExists
+		}
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := s.command(runCtx, ytdlp, BuildArgs(task, opts)...)
+	hideWindow(cmd)
+	prepareKill(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &limitedBuffer{limit: 64 << 10, buf: &stderr}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+
+	tracker := NewProgressTracker(task.EstBytes)
+	var (
+		progressMu   sync.Mutex
+		progressErr  error
+		lastProgress = time.Now()
+	)
+	report := func(cur, total int64) {
+		if err := progress(cur, total); err != nil {
+			progressMu.Lock()
+			if progressErr == nil {
+				progressErr = err
+			}
+			progressMu.Unlock()
+			cancel()
+		}
+	}
+
+	// Con partes, yt-dlp baja por ffmpeg y no siempre informa de bytes. Si
+	// pasa un rato sin líneas de progreso, se mide lo que ocupa en disco.
+	pollDone := make(chan struct{})
+	go func() {
+		defer close(pollDone)
+		ticker := time.NewTicker(1500 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-ticker.C:
+				progressMu.Lock()
+				stale := time.Since(lastProgress) > 3*time.Second
+				progressMu.Unlock()
+				if stale {
+					if size := partialSize(job.DestDir, task.BaseName); size > 0 {
+						total := task.EstBytes
+						if total < size {
+							total = size
+						}
+						report(size, total)
+					}
+				}
+			}
+		}
+	}()
+
+	buf := make([]byte, 0, 64<<10)
+	// Un error de lectura acaba también en Wait, que es el que manda.
+	_ = scanLines(stdout, buf, func(line string) {
+		if pl, ok := ParseProgress(line); ok {
+			progressMu.Lock()
+			lastProgress = time.Now()
+			progressMu.Unlock()
+			report(tracker.Add(pl))
+		}
+	})
+	waitErr := cmd.Wait()
+	cancel()
+	<-pollDone
+
+	progressMu.Lock()
+	pErr := progressErr
+	progressMu.Unlock()
+	if pErr != nil {
+		return "", pErr
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if waitErr != nil {
+		msg := ExtractError(stderr.String())
+		classified := ClassifyError(msg)
+		if errors.Is(classified, ErrBotCheck) || isPermanentMessage(msg) {
+			return "", permanent(classified)
+		}
+		return "", classified
+	}
+
+	if st, err := os.Stat(final); err == nil && !st.IsDir() {
+		return final, nil
+	}
+	// yt-dlp pudo elegir otra extensión (p. ej. si el contenedor pedido no
+	// admitía los códecs); se busca el archivo con el mismo nombre base.
+	if alt := findOutput(job.DestDir, task.BaseName); alt != "" {
+		return alt, nil
+	}
+	return "", fmt.Errorf("yt-dlp finished but %s was not created", task.FileName())
+}
+
+// isPermanentMessage reconoce errores de yt-dlp que no mejoran reintentando.
+func isPermanentMessage(msg string) bool {
+	lower := strings.ToLower(msg)
+	for _, s := range []string{"private video", "video unavailable", "requested format is not available", "members-only", "confirm your age", "copyright"} {
+		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// scanLines lee r y llama a fn por cada línea (separadas por \n o \r).
+func scanLines(r io.Reader, buf []byte, fn func(string)) error {
+	chunk := make([]byte, 4096)
+	for {
+		n, err := r.Read(chunk)
+		for _, b := range chunk[:n] {
+			if b == '\n' || b == '\r' {
+				if len(buf) > 0 {
+					fn(string(buf))
+					buf = buf[:0]
+				}
+				continue
+			}
+			if len(buf) < cap(buf) {
+				buf = append(buf, b)
+			}
+		}
+		if err != nil {
+			if len(buf) > 0 {
+				fn(string(buf))
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+// partialSize suma lo que ocupan en disco los archivos de una tarea a medias
+// (los .part, los .fNNN de vídeo y audio por separado, el final).
+func partialSize(dir, base string) int64 {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), base+".") {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			total += info.Size()
+		}
+	}
+	return total
+}
+
+// findOutput busca el archivo final de una tarea con cualquier extensión,
+// ignorando temporales.
+func findOutput(dir, base string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	best := ""
+	var bestSize int64 = -1
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, base+".") {
+			continue
+		}
+		rest := strings.TrimPrefix(name, base+".")
+		if strings.Contains(rest, ".") || strings.HasSuffix(name, ".part") || strings.HasSuffix(name, ".ytdl") {
+			continue // base.f137.mp4, base.mp4.part, base.temp.mp4...
+		}
+		if info, err := e.Info(); err == nil && info.Size() > bestSize {
+			best, bestSize = filepath.Join(dir, name), info.Size()
+		}
+	}
+	return best
+}
+
+// limitedBuffer guarda como mucho los últimos limit bytes escritos: la salida
+// de error de yt-dlp en una descarga larga puede crecer sin fin.
+type limitedBuffer struct {
+	limit int
+	buf   *bytes.Buffer
+	mu    sync.Mutex
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.buf.Write(p)
+	if over := l.buf.Len() - l.limit; over > 0 {
+		l.buf.Next(over)
+	}
+	return len(p), nil
+}

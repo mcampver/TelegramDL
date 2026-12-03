@@ -13,6 +13,7 @@ import ListenerView from './views/ListenerView.vue'
 import ScannerView from './views/ScannerView.vue'
 import LogsView from './views/LogsView.vue'
 import SettingsView from './views/SettingsView.vue'
+import YouTubeView from './views/YouTubeView.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import AuthWizard from './components/AuthWizard.vue'
 import RemoteLogin from './components/RemoteLogin.vue'
@@ -44,6 +45,7 @@ import {
   Search,
   Settings2,
   UserCheck,
+  Video,
   X,
   Zap
 } from './icons'
@@ -880,6 +882,7 @@ const viewTitle = computed(
       downloads: t('nav.downloads'),
       listener: t('nav.listener'),
       scanner: t('nav.scanner'),
+      youtube: t('nav.youtube'),
       logs: t('nav.logs'),
       settings: t('nav.settings')
     })[activeView.value] || t('nav.downloads')
@@ -1586,6 +1589,17 @@ onUnmounted(() => {
               <Search :size="16" /> {{ t('nav.scanner') }}
             </button>
             <button
+              :class="{ selected: activeView === 'youtube' }"
+              @click="
+                () => {
+                  activeView = 'youtube'
+                  mobileMenuOpen = false
+                }
+              "
+            >
+              <Video :size="16" /> {{ t('nav.youtube') }}
+            </button>
+            <button
               :class="{ selected: activeView === 'logs' }"
               @click="
                 () => {
@@ -1811,6 +1825,13 @@ onUnmounted(() => {
               :settings="settings"
             />
           </KeepAlive>
+
+          <YouTubeView
+            v-show="activeView === 'youtube'"
+            :active="activeView === 'youtube'"
+            :settings="settings"
+            :notify="showMessage"
+          />
 
           <LogsView
             v-show="activeView === 'logs'"

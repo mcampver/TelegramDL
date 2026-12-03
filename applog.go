@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/listener"
 	"tgdown/pkg/logbus"
@@ -106,6 +107,10 @@ func (a *App) logDownloadStatus(item storage.DownloadItem, previous string) {
 	}
 	context := i18n.T("downloads.context",
 		a.chatLabel(item.ChatID), item.MessageID, origin)
+	// Las descargas de YouTube no tienen chat ni mensaje que nombrar.
+	if downloader.IsExternalItem(item) {
+		context = i18n.T("youtube.logContext", item.Source, item.OriginalFileName)
+	}
 
 	switch item.Status {
 	case "queued":

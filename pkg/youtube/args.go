@@ -1,0 +1,233 @@
+package youtube
+
+// Construcción de la línea de comandos de yt-dlp y lectura de su salida.
+// Determinista y sin procesos: se prueba con tablas.
+
+import (
+	"errors"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Task son los parámetros de una tarea de YouTube (una descarga completa o una
+// parte). Se guarda como JSON en storage.external_tasks.
+type Task struct {
+	VideoID    string  `json:"video_id"`
+	Title      string  `json:"title"`
+	FormatID   string  `json:"format_id"`
+	Container  string  `json:"container"`
+	NeedsMerge bool    `json:"needs_merge"`
+	Duration   float64 `json:"duration"`
+	EstBytes   int64   `json:"est_bytes"`
+	// BaseName es el nombre del archivo final sin extensión, ya saneado.
+	BaseName string `json:"base_name"`
+	// Part es nil cuando se descarga el vídeo entero.
+	Part *Part `json:"part,omitempty"`
+}
+
+// FileName es el nombre del archivo final de la tarea.
+func (t Task) FileName() string {
+	return t.BaseName + "." + t.Container
+}
+
+// RunOptions es lo que depende del entorno y no de la tarea.
+type RunOptions struct {
+	DestDir string
+	// FFmpegDir es la carpeta del ejecutable de ffmpeg; vacío si no hay.
+	FFmpegDir string
+	// JSRuntime es el runtime de JavaScript extra que se habilita en yt-dlp
+	// ("node", "bun"...). Vacío si se usa el predeterminado (deno) o ninguno.
+	JSRuntime string
+	// RateLimit en bytes por segundo; 0 sin límite.
+	RateLimit int64
+	// Overwrite fuerza a sobrescribir el archivo final si ya existe.
+	Overwrite bool
+}
+
+// progressMarker abre cada línea de progreso que produce la plantilla.
+const progressMarker = "[tgdl]"
+
+// progressTemplate hace que yt-dlp escriba una línea por actualización con
+// el formato que se está bajando y los bytes. Los campos desconocidos salen
+// como "NA".
+const progressTemplate = "download:" + progressMarker +
+	" %(info.format_id)s %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
+
+// escapeTemplate escapa los % del nombre para que yt-dlp no los tome por
+// campos de su plantilla de salida.
+func escapeTemplate(s string) string {
+	return strings.ReplaceAll(s, "%", "%%")
+}
+
+// BuildArgs devuelve los argumentos de yt-dlp para una tarea.
+func BuildArgs(t Task, o RunOptions) []string {
+	args := []string{
+		"--ignore-config", // la configuración global del usuario no debe cambiar lo que hace la app
+		"--no-playlist",
+		"--newline",
+		"--no-colors",
+		"--progress",
+		"--no-mtime",
+		"--no-warnings",
+		// Redes lentas o con cortes (wifi, VPN): más paciencia antes de rendirse.
+		"--retries", "20",
+		"--fragment-retries", "20",
+		"--socket-timeout", "30",
+		"--progress-template", progressTemplate,
+		"-f", t.FormatID,
+		"-o", filepath.Join(o.DestDir, escapeTemplate(t.BaseName)+".%(ext)s"),
+	}
+	if t.NeedsMerge {
+		args = append(args, "--merge-output-format", t.Container)
+	}
+	if o.FFmpegDir != "" {
+		args = append(args, "--ffmpeg-location", o.FFmpegDir)
+	}
+	if o.JSRuntime != "" {
+		args = append(args, "--js-runtimes", o.JSRuntime)
+	}
+	if o.RateLimit > 0 {
+		args = append(args, "--limit-rate", strconv.FormatInt(o.RateLimit, 10))
+	}
+	if o.Overwrite {
+		args = append(args, "--force-overwrites")
+	} else {
+		// --continue reanuda el .part de una descarga completa a medias; con
+		// partes por tiempo (ffmpeg) no hay reanudación a mitad y la parte
+		// vuelve a empezar, pero las partes ya terminadas no se tocan.
+		args = append(args, "--continue", "--no-overwrites")
+	}
+	if t.Part != nil {
+		args = append(args, "--download-sections", t.Part.SectionArg())
+	}
+	// "--" corta el análisis de opciones: el enlace nunca se puede leer como
+	// una opción, aunque ya llega canónico (CanonicalURL).
+	args = append(args, "--", CanonicalURL(t.VideoID))
+	return args
+}
+
+// ProbeArgs son los argumentos para leer la información de un vídeo.
+func ProbeArgs(videoID string, o RunOptions) []string {
+	args := []string{"--ignore-config", "--no-playlist", "--no-warnings", "-J"}
+	if o.JSRuntime != "" {
+		args = append(args, "--js-runtimes", o.JSRuntime)
+	}
+	return append(args, "--", CanonicalURL(videoID))
+}
+
+// ProgressLine es una actualización de progreso de un formato.
+type ProgressLine struct {
+	FormatID   string
+	Downloaded int64
+	Total      int64 // 0 si no se conoce
+}
+
+// ParseProgress interpreta una línea de la plantilla de progreso.
+func ParseProgress(line string) (ProgressLine, bool) {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, progressMarker) {
+		return ProgressLine{}, false
+	}
+	fields := strings.Fields(strings.TrimPrefix(line, progressMarker))
+	if len(fields) != 4 {
+		return ProgressLine{}, false
+	}
+	downloaded, ok := parseNumber(fields[1])
+	if !ok {
+		return ProgressLine{}, false
+	}
+	total, ok := parseNumber(fields[2])
+	if !ok || total <= 0 {
+		total, _ = parseNumber(fields[3])
+	}
+	return ProgressLine{FormatID: fields[0], Downloaded: downloaded, Total: total}, true
+}
+
+// parseNumber lee un entero o un decimal ("1234", "1234.0"); "NA" no vale.
+func parseNumber(s string) (int64, bool) {
+	if s == "" || s == "NA" || s == "None" {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f < 0 {
+		return 0, false
+	}
+	return int64(f), true
+}
+
+// ProgressTracker suma el progreso de los distintos formatos de una tarea:
+// con vídeo+audio, yt-dlp baja primero uno y luego el otro y cada uno empieza
+// su contador en cero.
+type ProgressTracker struct {
+	estimate int64
+	order    []string
+	current  map[string]int64
+	totals   map[string]int64
+}
+
+// NewProgressTracker crea un acumulador; estimate es el tamaño previsto de la
+// tarea, que se usa como total mientras no se conozcan todos los formatos.
+func NewProgressTracker(estimate int64) *ProgressTracker {
+	return &ProgressTracker{estimate: estimate, current: map[string]int64{}, totals: map[string]int64{}}
+}
+
+// Add registra una línea y devuelve los bytes acumulados y el total.
+func (p *ProgressTracker) Add(l ProgressLine) (int64, int64) {
+	if _, seen := p.current[l.FormatID]; !seen {
+		p.order = append(p.order, l.FormatID)
+	}
+	p.current[l.FormatID] = l.Downloaded
+	if l.Total > 0 {
+		p.totals[l.FormatID] = l.Total
+	}
+	var cur, total int64
+	for _, id := range p.order {
+		cur += p.current[id]
+		total += p.totals[id]
+	}
+	if total < p.estimate {
+		total = p.estimate
+	}
+	if total < cur {
+		total = cur
+	}
+	return cur, total
+}
+
+// ErrBotCheck indica que YouTube pide iniciar sesión para demostrar que no es
+// un bot. Pasa sobre todo con VPN o IPs compartidas.
+var ErrBotCheck = errors.New("YouTube asks to sign in to confirm you are not a bot")
+
+// ExtractError saca el mensaje útil de la salida de error de yt-dlp: la última
+// línea que empieza por "ERROR:". Si no hay ninguna, la última línea no vacía.
+func ExtractError(stderr string) string {
+	lines := strings.Split(strings.ReplaceAll(stderr, "\r\n", "\n"), "\n")
+	last := ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		if l == "" {
+			continue
+		}
+		if strings.HasPrefix(l, "ERROR:") {
+			return strings.TrimSpace(strings.TrimPrefix(l, "ERROR:"))
+		}
+		if last == "" {
+			last = l
+		}
+	}
+	return last
+}
+
+// ClassifyError convierte el mensaje de yt-dlp en un error con centinela
+// cuando hay uno reconocible.
+func ClassifyError(msg string) error {
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "not a bot") || strings.Contains(lower, "sign in to confirm") {
+		return ErrBotCheck
+	}
+	if msg == "" {
+		return errors.New("yt-dlp failed")
+	}
+	return errors.New(msg)
+}
