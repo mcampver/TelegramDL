@@ -523,7 +523,10 @@ func partialSize(dir, base string) int64 {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), base+".") {
 			continue
 		}
-		if info, err := e.Info(); err == nil {
+		// os.Stat por ruta y no e.Info(): en Windows el tamaño del listado de
+		// la carpeta no avanza mientras ffmpeg tiene el archivo abierto, y el
+		// panel veía 0 B/s con la descarga en marcha.
+		if info, err := os.Stat(filepath.Join(dir, e.Name())); err == nil {
 			total += info.Size()
 		}
 	}
@@ -548,7 +551,7 @@ func findOutput(dir, base string) string {
 		if strings.Contains(rest, ".") || strings.HasSuffix(name, ".part") || strings.HasSuffix(name, ".ytdl") {
 			continue // base.f137.mp4, base.mp4.part, base.temp.mp4...
 		}
-		if info, err := e.Info(); err == nil && info.Size() > bestSize {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Size() > bestSize {
 			best, bestSize = filepath.Join(dir, name), info.Size()
 		}
 	}
