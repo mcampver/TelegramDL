@@ -732,6 +732,10 @@ export default {
 
   youtube: {
     kicker: 'YouTube',
+    cookiesLabel: 'Cookies de YouTube desde',
+    cookiesNone: 'Sin cookies',
+    cookiesHint:
+      'Si YouTube pide confirmar que no eres un bot, elige el navegador donde tienes abierta tu sesión de YouTube. Firefox es el más fiable en Windows; con Chrome o Edge puede hacer falta cerrarlos del todo.',
     title: 'Descargar vídeos de YouTube',
     text: 'Pega un enlace, elige la calidad y, si el vídeo es grande, divídelo en partes que se descargan, pausan y reintentan por separado.',
     inputPlaceholder: 'https://www.youtube.com/watch?v=…',

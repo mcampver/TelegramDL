@@ -136,8 +136,15 @@ func (a *App) logDownloadStatus(item storage.DownloadItem, previous string) {
 		if reason == "" {
 			reason = i18n.T("downloads.unknownReason")
 		}
+		// Las externas (YouTube) ya traen el motivo traducido; pasarlas por
+		// explainError convertía «iniciar sesión» en «sesión de Telegram
+		// no válida».
+		summary := reason
+		if !downloader.IsExternalItem(item) {
+			summary = explainError(reason)
+		}
 		logbus.Error(logbus.CatDownloads,
-			i18n.T("downloads.failed", name, explainError(reason)),
+			i18n.T("downloads.failed", name, summary),
 			i18n.T("downloads.failedDetail", reason, context),
 		)
 	case "paused":

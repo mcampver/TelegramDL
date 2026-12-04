@@ -720,6 +720,10 @@ export default {
 
   youtube: {
     kicker: 'YouTube',
+    cookiesLabel: 'YouTube cookies from',
+    cookiesNone: 'No cookies',
+    cookiesHint:
+      'If YouTube asks to confirm you are not a bot, pick the browser where you are signed in to YouTube. Firefox is the most reliable on Windows; Chrome or Edge may need to be fully closed.',
     title: 'Download YouTube videos',
     text: 'Paste a link, pick a quality and, for big videos, split them into parts that download, pause and retry on their own.',
     inputPlaceholder: 'https://www.youtube.com/watch?v=…',

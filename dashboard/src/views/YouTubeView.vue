@@ -31,6 +31,27 @@ const props = defineProps({
   notify: { type: Function, default: () => {} }
 })
 
+// El navegador de cookies vive en el `settings` de App.vue: se lee de ahí y
+// se cambia emitiendo el parche y el guardado, igual que hace SettingsView.
+const emit = defineEmits(['update:settings', 'save-settings'])
+
+// Debe coincidir con config.YouTubeCookieBrowsers (pkg/config).
+const COOKIE_BROWSERS = [
+  'firefox',
+  'chrome',
+  'edge',
+  'brave',
+  'chromium',
+  'opera',
+  'vivaldi'
+]
+const cookieBrowserLabel = (b) => b.charAt(0).toUpperCase() + b.slice(1)
+
+const setCookiesBrowser = (value) => {
+  emit('update:settings', { youtube_cookies_browser: value })
+  emit('save-settings')
+}
+
 // Debe coincidir con youtube.MinPartSizeMB, youtube.MinPartSeconds y
 // youtube.MaxParts en pkg/youtube: el backend vuelve a validar y calcula las
 // partes de verdad; esto es solo la vista previa.
@@ -389,6 +410,20 @@ const download = async () => {
       <p v-if="status && ready && !status.js_runtime" class="yt-hint">
         <Info :size="13" /> {{ t('youtube.jsHint') }}
       </p>
+      <div class="yt-cookies">
+        <label for="yt-cookies-browser">{{ t('youtube.cookiesLabel') }}</label>
+        <select
+          id="yt-cookies-browser"
+          :value="props.settings.youtube_cookies_browser || ''"
+          @change="setCookiesBrowser($event.target.value)"
+        >
+          <option value="">{{ t('youtube.cookiesNone') }}</option>
+          <option v-for="b in COOKIE_BROWSERS" :key="b" :value="b">
+            {{ cookieBrowserLabel(b) }}
+          </option>
+        </select>
+      </div>
+      <p class="yt-hint"><Info :size="13" /> {{ t('youtube.cookiesHint') }}</p>
     </section>
 
     <section v-if="info" class="panel yt-video">
@@ -724,6 +759,25 @@ const download = async () => {
 }
 .yt-split-size select {
   width: auto;
+}
+.yt-cookies {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.yt-cookies select {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--user-border);
+  background: var(--user-icon-bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
 }
 .yt-summary {
   margin: 10px 0 0;

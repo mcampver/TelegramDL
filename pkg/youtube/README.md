@@ -57,10 +57,23 @@ Se buscan en `<carpeta de datos>/bin` y después en el `PATH`:
 No hay ajuste para escribir la ruta de un ejecutable a mano: los ajustes se
 pueden cambiar por la API remota y eso equivaldría a «ejecuta este .exe».
 
-## Probarlo a mano
+## «Sign in to confirm you're not a bot»
 
-YouTube responde «Sign in to confirm you're not a bot» a muchas IP de VPN. Sin
-VPN funciona con normalidad.
+YouTube bloquea las ráfagas de consultas. Tres defensas, de menos a más:
+
+1. **Una consulta por vídeo.** «Ver calidades» guarda el JSON de `yt-dlp -J` en
+   `<carpeta de datos>/youtube-cache/<id>.info.json`; cada parte arranca con
+   `--load-info-json` y no vuelve a preguntar (antes eran 1 + N consultas, varias
+   a la vez). El JSON vale 5 h (las URL caducan a las ~6 h); si una parte recibe
+   un 403 con él, se borra y el reintento vuelve a preguntar. Ver `infocache.go`.
+2. **Cookies del navegador.** Selector en la vista YouTube (ajuste
+   `youtube_cookies_browser`, lista cerrada en `config.YouTubeCookieBrowsers`).
+   yt-dlp usa la sesión de YouTube de ese navegador. En Windows Firefox es el
+   más fiable: Chrome y Edge cifran sus cookies y bloquean el archivo mientras
+   están abiertos (se avisa con `ErrCookies`).
+3. **Sin VPN.** Muchas IP de VPN están marcadas.
+
+## Probarlo a mano
 
 1. Abrir tgdown → **YouTube**. Si yt-dlp no aparece, pulsar **Instalar yt-dlp**.
 2. Pegar un enlace corto (p. ej. `https://www.youtube.com/watch?v=jNQXAC9IVRw`)

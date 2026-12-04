@@ -135,7 +135,8 @@ func NewApp(assets fs.FS) (*App, error) {
 
 	// YouTube: el servicio ejecuta sus tareas dentro del mismo motor de
 	// descargas (cola, pausa, persistencia) y la API REST lo expone al panel.
-	yt := youtube.New(filepath.Join(config.DataDir, "bin"), st, eng)
+	yt := youtube.New(filepath.Join(config.DataDir, "bin"), filepath.Join(config.DataDir, "youtube-cache"), st, eng,
+		func() string { return srv.GetConfig().YouTubeCookiesBrowser })
 	eng.RegisterExternalExecutor(youtube.Source, yt)
 	srv.SetYouTube(yt)
 	app.youtube = yt

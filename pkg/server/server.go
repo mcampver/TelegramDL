@@ -3043,6 +3043,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			cfg.BotFileNamingMode = sVal
 		}
 	}
+	if v, ok := raw["youtube_cookies_browser"]; ok && v != nil {
+		if sVal, ok := v.(string); ok {
+			cfg.YouTubeCookiesBrowser = sVal
+		}
+	}
 	if v, ok := raw["proxy_enabled"]; ok && v != nil {
 		if b, ok := v.(bool); ok {
 			cfg.ProxyEnabled = b

@@ -37,7 +37,7 @@ func TestYouTubeRoutesWithoutService(t *testing.T) {
 
 func TestYouTubeRoutesValidation(t *testing.T) {
 	// Servicio sin yt-dlp en su carpeta: lo que llega hasta él responde 412.
-	svc := youtube.New(t.TempDir(), nil, nil)
+	svc := youtube.New(t.TempDir(), t.TempDir(), nil, nil, nil)
 	mux := youtubeTestServer(svc)
 
 	cases := []struct {

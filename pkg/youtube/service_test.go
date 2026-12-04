@@ -65,6 +65,26 @@ func fakeYtDlp(args []string) int {
 		fmt.Fprintln(f, key)
 		f.Close()
 	}
+	// modes.log anota si arrancó con el JSON guardado o preguntando a YouTube,
+	// y con qué cookies.
+	mode := "url"
+	if info := val("--load-info-json"); info != "" {
+		mode = "info"
+		if _, err := os.Stat(info); err != nil {
+			fmt.Fprintln(os.Stderr, "ERROR: info json missing:", err)
+			return 1
+		}
+	}
+	if f, err := os.OpenFile(filepath.Join(state, "modes.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		fmt.Fprintf(f, "%s:%s:%s\n", key, mode, val("--cookies-from-browser"))
+		f.Close()
+	}
+	if mode == "info" {
+		if _, err := os.Stat(filepath.Join(state, "expired")); err == nil {
+			fmt.Fprintln(os.Stderr, "ERROR: unable to download video data: HTTP Error 403: Forbidden")
+			return 1
+		}
+	}
 	if _, err := os.Stat(filepath.Join(state, "fail-"+key)); err == nil {
 		fmt.Fprintln(os.Stderr, "ERROR: [youtube] boom: HTTP Error 503")
 		return 1
@@ -89,11 +109,17 @@ func fakeYtDlp(args []string) int {
 }
 
 type harness struct {
-	svc   *Service
-	eng   *downloader.Engine
-	st    *storage.Storage
-	state string
-	dest  string
+	svc     *Service
+	eng     *downloader.Engine
+	st      *storage.Storage
+	state   string
+	dest    string
+	cookies string
+}
+
+func (h *harness) modes(t *testing.T) []string {
+	data, _ := os.ReadFile(filepath.Join(h.state, "modes.log"))
+	return strings.Fields(string(data))
 }
 
 func newHarness(t *testing.T, withFFmpeg bool) *harness {
@@ -128,14 +154,16 @@ func newHarness(t *testing.T, withFFmpeg bool) *harness {
 
 	state := t.TempDir()
 	fixture, _ := filepath.Abs("testdata/info_sample.json")
-	svc := New(bin, st, eng)
+	svc := New(bin, t.TempDir(), st, eng, nil)
 	svc.command = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, os.Args[0], args...)
 		cmd.Env = append(os.Environ(), "YT_FAKE=1", "YT_FIXTURE="+fixture, "YT_STATE="+state)
 		return cmd
 	}
 	eng.RegisterExternalExecutor(Source, svc)
-	return &harness{svc: svc, eng: eng, st: st, state: state, dest: cfg.DownloadFolder}
+	h := &harness{svc: svc, eng: eng, st: st, state: state, dest: cfg.DownloadFolder}
+	svc.cookies = func() string { return h.cookies }
+	return h
 }
 
 func (h *harness) calls(t *testing.T) []string {

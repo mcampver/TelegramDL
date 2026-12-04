@@ -75,9 +75,11 @@ type cachedInfo struct {
 
 // Service es el servicio de YouTube.
 type Service struct {
-	binDir string
-	store  TaskStore
-	queue  Queuer
+	binDir   string
+	cacheDir string
+	store    TaskStore
+	queue    Queuer
+	cookies  func() string
 
 	// command crea el proceso de yt-dlp; los tests lo sustituyen por un
 	// proceso de ayuda que imita a yt-dlp.
@@ -90,14 +92,21 @@ type Service struct {
 	installMu sync.Mutex
 }
 
-// New crea el servicio. binDir es la carpeta gestionada de ejecutables.
-func New(binDir string, store TaskStore, queue Queuer) *Service {
+// New crea el servicio. binDir es la carpeta gestionada de ejecutables,
+// cacheDir la de los JSON de vídeo (infocache.go) y cookies devuelve el
+// navegador elegido en Ajustes para las cookies de YouTube ("" sin cookies).
+func New(binDir, cacheDir string, store TaskStore, queue Queuer, cookies func() string) *Service {
+	if cookies == nil {
+		cookies = func() string { return "" }
+	}
 	return &Service{
-		binDir:  binDir,
-		store:   store,
-		queue:   queue,
-		command: exec.CommandContext,
-		cache:   map[string]cachedInfo{},
+		binDir:   binDir,
+		cacheDir: cacheDir,
+		store:    store,
+		queue:    queue,
+		cookies:  cookies,
+		command:  exec.CommandContext,
+		cache:    map[string]cachedInfo{},
 	}
 }
 
@@ -123,7 +132,7 @@ func (s *Service) Install(ctx context.Context) (Binaries, error) {
 func (s *Service) runOptions(destDir string) RunOptions {
 	flag, _ := detectJSRuntime(s.binDir)
 	ffmpeg, _ := locate(s.binDir, "ffmpeg")
-	o := RunOptions{DestDir: destDir, JSRuntime: flag}
+	o := RunOptions{DestDir: destDir, JSRuntime: flag, CookiesBrowser: s.cookies()}
 	if ffmpeg != "" {
 		o.FFmpegDir = filepath.Dir(ffmpeg)
 	}
@@ -168,6 +177,7 @@ func (s *Service) Probe(ctx context.Context, rawURL string) (VideoInfo, error) {
 	if info.ID == "" {
 		info.ID = id
 	}
+	s.saveInfo(id, stdout.Bytes())
 	s.mu.Lock()
 	s.cache[id] = cachedInfo{info: info, at: time.Now()}
 	s.mu.Unlock()
@@ -340,6 +350,7 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 	opts := s.runOptions(job.DestDir)
 	opts.RateLimit = job.RateLimit
 	opts.Overwrite = job.Overwrite
+	opts.InfoJSON = s.freshInfo(task.VideoID)
 	if opts.FFmpegDir == "" && (task.NeedsMerge || task.Part != nil) {
 		return "", permanent(ErrFFmpegMissing)
 	}
@@ -437,7 +448,13 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 	if waitErr != nil {
 		msg := ExtractError(stderr.String())
 		classified := ClassifyError(msg)
-		if errors.Is(classified, ErrBotCheck) || isPermanentMessage(msg) {
+		if opts.InfoJSON != "" && looksExpired(msg) {
+			// Las URL del JSON guardado ya no valen: se tira y el reintento
+			// del motor vuelve a preguntar a YouTube.
+			s.dropInfo(task.VideoID)
+			return "", classified
+		}
+		if errors.Is(classified, ErrBotCheck) || errors.Is(classified, ErrCookies) || isPermanentMessage(msg) {
 			return "", permanent(classified)
 		}
 		return "", classified

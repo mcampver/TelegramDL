@@ -136,6 +136,7 @@ const settings = reactive({
   sound_notification: true,
   bot_notifications: false,
   bot_file_naming_mode: 'auto',
+  youtube_cookies_browser: '',
   shutdown_when_done: false,
   close_when_done: false,
   language: '',
@@ -1831,6 +1832,8 @@ onUnmounted(() => {
             :active="activeView === 'youtube'"
             :settings="settings"
             :notify="showMessage"
+            @update:settings="(partial) => Object.assign(settings, partial)"
+            @save-settings="saveSettings"
           />
 
           <LogsView

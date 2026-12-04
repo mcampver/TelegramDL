@@ -255,6 +255,10 @@ type Config struct {
 	BotNotifications bool `json:"bot_notifications"`
 	// BotFileNamingMode define el modo de renombrado para archivos enviados al bot ("auto" o "manual").
 	BotFileNamingMode string `json:"bot_file_naming_mode"`
+	// YouTubeCookiesBrowser es el navegador del que yt-dlp lee las cookies
+	// de YouTube cuando YouTube pide demostrar que no eres un bot. Vacío: sin
+	// cookies. Solo admite los valores de YouTubeCookieBrowsers.
+	YouTubeCookiesBrowser string `json:"youtube_cookies_browser"`
 	// Configuración de Proxy (socks5, mtproto, http)
 	ProxyEnabled  bool   `json:"proxy_enabled"`
 	ProxyType     string `json:"proxy_type"`
@@ -687,6 +691,25 @@ func GetServerHost() string {
 	return DefaultBindHost
 }
 
+// YouTubeCookieBrowsers son los navegadores que se pueden elegir para las
+// cookies de YouTube. Es una lista cerrada: el valor acaba en la línea de
+// comandos de yt-dlp y los ajustes también se cambian por la API remota.
+var YouTubeCookieBrowsers = []string{"firefox", "chrome", "edge", "brave", "chromium", "opera", "vivaldi"}
+
+// ValidYouTubeCookiesBrowser informa si el valor es vacío (sin cookies) o uno
+// de YouTubeCookieBrowsers.
+func ValidYouTubeCookiesBrowser(b string) bool {
+	if b == "" {
+		return true
+	}
+	for _, v := range YouTubeCookieBrowsers {
+		if v == b {
+			return true
+		}
+	}
+	return false
+}
+
 func NormalizeConfig(raw Config) Config {
 	if raw.MaxConcurrentDownloads < 1 {
 		raw.MaxConcurrentDownloads = 1
@@ -729,6 +752,10 @@ func NormalizeConfig(raw Config) Config {
 	raw.BotFileNamingMode = strings.ToLower(strings.TrimSpace(raw.BotFileNamingMode))
 	if raw.BotFileNamingMode != "manual" && raw.BotFileNamingMode != "auto" {
 		raw.BotFileNamingMode = "auto"
+	}
+	raw.YouTubeCookiesBrowser = strings.ToLower(strings.TrimSpace(raw.YouTubeCookiesBrowser))
+	if !ValidYouTubeCookiesBrowser(raw.YouTubeCookiesBrowser) {
+		raw.YouTubeCookiesBrowser = ""
 	}
 
 	// Dos entradas con el mismo grupo y el mismo tema son la misma cosa: la

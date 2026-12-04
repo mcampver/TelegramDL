@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"tgdown/pkg/config"
 )
 
 // Task son los parámetros de una tarea de YouTube (una descarga completa o una
@@ -43,6 +45,22 @@ type RunOptions struct {
 	RateLimit int64
 	// Overwrite fuerza a sobrescribir el archivo final si ya existe.
 	Overwrite bool
+	// InfoJSON es el JSON de `yt-dlp -J` guardado al leer las calidades. Si
+	// está, yt-dlp arranca con --load-info-json y no vuelve a preguntar a
+	// YouTube por el vídeo (ver infocache.go).
+	InfoJSON string
+	// CookiesBrowser es el navegador del que yt-dlp lee las cookies de
+	// YouTube; vacío para no usar cookies.
+	CookiesBrowser string
+}
+
+// cookiesArgs devuelve --cookies-from-browser solo para navegadores de la
+// lista cerrada de config.
+func cookiesArgs(browser string) []string {
+	if browser == "" || !config.ValidYouTubeCookiesBrowser(browser) {
+		return nil
+	}
+	return []string{"--cookies-from-browser", browser}
 }
 
 // progressMarker abre cada línea de progreso que produce la plantilla.
@@ -90,6 +108,7 @@ func BuildArgs(t Task, o RunOptions) []string {
 	if o.RateLimit > 0 {
 		args = append(args, "--limit-rate", strconv.FormatInt(o.RateLimit, 10))
 	}
+	args = append(args, cookiesArgs(o.CookiesBrowser)...)
 	if o.Overwrite {
 		args = append(args, "--force-overwrites")
 	} else {
@@ -101,10 +120,12 @@ func BuildArgs(t Task, o RunOptions) []string {
 	if t.Part != nil {
 		args = append(args, "--download-sections", t.Part.SectionArg())
 	}
+	if o.InfoJSON != "" {
+		return append(args, "--load-info-json", o.InfoJSON)
+	}
 	// "--" corta el análisis de opciones: el enlace nunca se puede leer como
 	// una opción, aunque ya llega canónico (CanonicalURL).
-	args = append(args, "--", CanonicalURL(t.VideoID))
-	return args
+	return append(args, "--", CanonicalURL(t.VideoID))
 }
 
 // ProbeArgs son los argumentos para leer la información de un vídeo.
@@ -113,6 +134,7 @@ func ProbeArgs(videoID string, o RunOptions) []string {
 	if o.JSRuntime != "" {
 		args = append(args, "--js-runtimes", o.JSRuntime)
 	}
+	args = append(args, cookiesArgs(o.CookiesBrowser)...)
 	return append(args, "--", CanonicalURL(videoID))
 }
 
@@ -199,6 +221,11 @@ func (p *ProgressTracker) Add(l ProgressLine) (int64, int64) {
 // un bot. Pasa sobre todo con VPN o IPs compartidas.
 var ErrBotCheck = errors.New("YouTube asks to sign in to confirm you are not a bot")
 
+// ErrCookies indica que yt-dlp no pudo leer las cookies del navegador elegido
+// (base de datos bloqueada con el navegador abierto, o cifrado de Chrome/Edge
+// en Windows que no sabe descifrar).
+var ErrCookies = errors.New("could not read browser cookies")
+
 // ExtractError saca el mensaje útil de la salida de error de yt-dlp: la última
 // línea que empieza por "ERROR:". Si no hay ninguna, la última línea no vacía.
 func ExtractError(stderr string) string {
@@ -225,6 +252,11 @@ func ClassifyError(msg string) error {
 	lower := strings.ToLower(msg)
 	if strings.Contains(lower, "not a bot") || strings.Contains(lower, "sign in to confirm") {
 		return ErrBotCheck
+	}
+	if strings.Contains(lower, "cookie database") || strings.Contains(lower, "cookies database") ||
+		strings.Contains(lower, "dpapi") || strings.Contains(lower, "failed to load cookies") ||
+		strings.Contains(lower, "cookies from browser") {
+		return ErrCookies
 	}
 	if msg == "" {
 		return errors.New("yt-dlp failed")

@@ -696,6 +696,9 @@ func (s *Storage) LoadConfig(defaults config.Config, legacyPath string) (config.
 	if val, ok := kv["bot_file_naming_mode"]; ok && val != "" {
 		cfg.BotFileNamingMode = val
 	}
+	if val, ok := kv["youtube_cookies_browser"]; ok {
+		cfg.YouTubeCookiesBrowser = val
+	}
 	if val, ok := kv["proxy_enabled"]; ok {
 		cfg.ProxyEnabled = val == "1" || val == "true"
 	}
@@ -843,6 +846,7 @@ func (s *Storage) SaveConfig(cfg config.Config) error {
 		"notification_chat_id":     strconv.FormatInt(cfg.NotificationChatID, 10),
 		"bot_notifications":        strconv.FormatBool(cfg.BotNotifications),
 		"bot_file_naming_mode":     cfg.BotFileNamingMode,
+		"youtube_cookies_browser":  cfg.YouTubeCookiesBrowser,
 		"proxy_enabled":            strconv.FormatBool(cfg.ProxyEnabled),
 		"proxy_type":               cfg.ProxyType,
 		"proxy_host":               cfg.ProxyHost,
