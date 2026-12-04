@@ -103,10 +103,29 @@ func TestProgressTrackerSumsVideoAndAudio(t *testing.T) {
 	if cur, total := tr.Add(ProgressLine{"140", 100, 300}); cur != 900 || total != 1100 {
 		t.Fatalf("video done + audio: %d/%d", cur, total)
 	}
-	// Sin total conocido, el total nunca queda por debajo de lo bajado.
+	// Sin total conocido, el total va por delante de lo bajado (nunca 100 %
+	// con la tarea en marcha).
 	tr = NewProgressTracker(0)
-	if cur, total := tr.Add(ProgressLine{"x", 500, 0}); cur != 500 || total != 500 {
+	if cur, total := tr.Add(ProgressLine{"x", 500, 0}); cur != 500 || total <= 500 {
 		t.Fatalf("unknown total: %d/%d", cur, total)
+	}
+}
+
+// Regresión: la parte 2 pesó 2,09 GB con 1,88 GB estimados y el panel marcaba
+// «1,91 GB / 1,91 GB · 100 %» mientras seguía bajando.
+func TestDisplayTotalNeverReaches100WhileRunning(t *testing.T) {
+	const est = int64(2025418762)
+	for _, cur := range []int64{0, est / 2, est - 1, est, est + 1, 2095572164} {
+		total := DisplayTotal(cur, est)
+		if total <= cur {
+			t.Errorf("cur=%d: total %d must stay ahead of downloaded bytes", cur, total)
+		}
+		if cur <= est*9/10 && total != est {
+			t.Errorf("cur=%d well below estimate: total %d, want the estimate %d", cur, total, est)
+		}
+		if pct := float64(cur) / float64(total) * 100; pct >= 99.5 {
+			t.Errorf("cur=%d shows %.1f%%, would round to 100%%", cur, pct)
+		}
 	}
 }
 

@@ -220,10 +220,20 @@ func (p *ProgressTracker) Add(l ProgressLine) (int64, int64) {
 	if total < p.estimate {
 		total = p.estimate
 	}
-	if total < cur {
-		total = cur
+	return cur, DisplayTotal(cur, total)
+}
+
+// DisplayTotal es el total que se enseña mientras la tarea sigue en marcha.
+// Con partes el tamaño es una estimación (media del vídeo) y un tramo con más
+// bitrate la supera: antes el total pasaba a ser igual a lo bajado y el panel
+// marcaba «1,91 GB / 1,91 GB · 100 %» con la descarga todavía creciendo. A
+// partir del 98 % de la estimación el total se mantiene un 2 % por delante: la
+// barra se queda en ~98 % sin saltos y el 100 % solo llega al terminar.
+func DisplayTotal(cur, total int64) int64 {
+	if ahead := cur + cur/50 + 1; ahead > total {
+		return ahead
 	}
-	return cur, total
+	return total
 }
 
 // ErrBotCheck indica que YouTube pide iniciar sesión para demostrar que no es

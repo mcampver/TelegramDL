@@ -446,11 +446,7 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 					return
 				}
 				if stale && size > 0 {
-					total := task.EstBytes
-					if total < size {
-						total = size
-					}
-					report(size, total)
+					report(size, DisplayTotal(size, task.EstBytes))
 				}
 			}
 		}
