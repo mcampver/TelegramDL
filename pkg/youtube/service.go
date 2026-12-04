@@ -66,7 +66,16 @@ var (
 	ErrFFmpegMissing = errors.New("ffmpeg is required for this quality or to split into parts")
 	ErrUnknownFormat = errors.New("the selected quality is not available for this video")
 	ErrQueueFull     = errors.New("download queue is full")
+	// ErrStalled: la tarea pasó stallTimeout sin recibir ni un byte. Es
+	// reintentable: el motor la vuelve a lanzar.
+	ErrStalled = errors.New("download stalled: no data received")
 )
+
+// stallTimeout es cuánto se espera sin que crezcan los bytes antes de dar la
+// tarea por colgada. ffmpeg ya reintenta solo con -rw_timeout de 30 s (ver
+// ffmpegInputArgs); esto es la red de seguridad si ni así se recupera. Es una
+// variable para que los tests la acorten.
+var stallTimeout = 3 * time.Minute
 
 type cachedInfo struct {
 	info VideoInfo
@@ -382,7 +391,21 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 		progressMu   sync.Mutex
 		progressErr  error
 		lastProgress = time.Now()
+		// Vigilante de atascos: lastActivity es la última vez que crecieron
+		// los bytes (por línea de progreso o en disco). Repetir el mismo
+		// número no cuenta como actividad.
+		lastActivity = time.Now()
+		maxSeen      int64
+		stalled      bool
 	)
+	noteBytes := func(n int64) {
+		progressMu.Lock()
+		if n > maxSeen {
+			maxSeen = n
+			lastActivity = time.Now()
+		}
+		progressMu.Unlock()
+	}
 	report := func(cur, total int64) {
 		if err := progress(cur, total); err != nil {
 			progressMu.Lock()
@@ -406,17 +429,28 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 			case <-runCtx.Done():
 				return
 			case <-ticker.C:
+				size := partialSize(job.DestDir, task.BaseName)
+				noteBytes(size)
 				progressMu.Lock()
 				stale := time.Since(lastProgress) > 3*time.Second
+				idle := time.Since(lastActivity)
 				progressMu.Unlock()
-				if stale {
-					if size := partialSize(job.DestDir, task.BaseName); size > 0 {
-						total := task.EstBytes
-						if total < size {
-							total = size
-						}
-						report(size, total)
+				if idle > stallTimeout {
+					// Conexión colgada (wifi, VPN): ffmpeg no tiene tiempo de
+					// espera propio y esperaría para siempre. Se corta y el
+					// motor reintenta la tarea.
+					progressMu.Lock()
+					stalled = true
+					progressMu.Unlock()
+					cancel()
+					return
+				}
+				if stale && size > 0 {
+					total := task.EstBytes
+					if total < size {
+						total = size
 					}
+					report(size, total)
 				}
 			}
 		}
@@ -429,7 +463,9 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 			progressMu.Lock()
 			lastProgress = time.Now()
 			progressMu.Unlock()
-			report(tracker.Add(pl))
+			cur, total := tracker.Add(pl)
+			noteBytes(cur)
+			report(cur, total)
 		}
 	})
 	waitErr := cmd.Wait()
@@ -438,9 +474,14 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 
 	progressMu.Lock()
 	pErr := progressErr
+	wasStalled := stalled
 	progressMu.Unlock()
 	if pErr != nil {
 		return "", pErr
+	}
+	if wasStalled && ctx.Err() == nil {
+		// Reintentable: el motor vuelve a lanzar la tarea.
+		return "", ErrStalled
 	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()

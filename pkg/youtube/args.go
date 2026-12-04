@@ -63,6 +63,14 @@ func cookiesArgs(browser string) []string {
 	return []string{"--cookies-from-browser", browser}
 }
 
+// ffmpegInputArgs se aplican a cada entrada de ffmpeg al bajar una parte.
+// ffmpeg no tiene tiempo de espera de red por defecto: una conexión que se
+// queda colgada (wifi, VPN) lo dejaba esperando para siempre, sin bytes y sin
+// error. -rw_timeout (en microsegundos) convierte 30 s sin datos en un error,
+// y -reconnect* hacen que ffmpeg reconecte y siga desde el mismo punto en vez
+// de abortar la parte.
+const ffmpegInputArgs = "-rw_timeout 30000000 -reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_delay_max 30"
+
 // progressMarker abre cada línea de progreso que produce la plantilla.
 const progressMarker = "[tgdl]"
 
@@ -118,7 +126,8 @@ func BuildArgs(t Task, o RunOptions) []string {
 		args = append(args, "--continue", "--no-overwrites")
 	}
 	if t.Part != nil {
-		args = append(args, "--download-sections", t.Part.SectionArg())
+		args = append(args, "--download-sections", t.Part.SectionArg(),
+			"--downloader-args", "ffmpeg_i:"+ffmpegInputArgs)
 	}
 	if o.InfoJSON != "" {
 		return append(args, "--load-info-json", o.InfoJSON)

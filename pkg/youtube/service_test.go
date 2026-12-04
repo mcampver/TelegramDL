@@ -91,6 +91,13 @@ func fakeYtDlp(args []string) int {
 	}
 	format := val("-f")
 	fmt.Printf("[tgdl] %s 0 1000 NA\n", strings.Split(format, "+")[0])
+	// stall-once: se queda colgado sin bajar nada (conexión muerta) y borra
+	// la marca, así que el siguiente intento ya funciona.
+	if _, err := os.Stat(filepath.Join(state, "stall-once-"+key)); err == nil {
+		os.Remove(filepath.Join(state, "stall-once-"+key))
+		time.Sleep(time.Minute)
+		return 1
+	}
 	if _, err := os.Stat(filepath.Join(state, "hang-"+key)); err == nil {
 		time.Sleep(time.Minute)
 		return 1
