@@ -81,7 +81,8 @@ func fakeYtDlp(args []string) int {
 	}
 	if mode == "info" {
 		if _, err := os.Stat(filepath.Join(state, "expired")); err == nil {
-			fmt.Fprintln(os.Stderr, "ERROR: unable to download video data: HTTP Error 403: Forbidden")
+			// Salida real de yt-dlp + ffmpeg con un enlace atado a otra IP.
+			fmt.Fprint(os.Stderr, realForbiddenStderr)
 			return 1
 		}
 	}
@@ -211,13 +212,20 @@ func TestProbeParsesAndCaches(t *testing.T) {
 	if info.Title != "Concierto completo 4K" || len(info.Options) == 0 {
 		t.Fatalf("info: %+v", info)
 	}
-	// La segunda vez sale de la caché: si se lanzara el proceso, fallaría.
+	// Encolar justo después reutiliza lo leído: si se lanzara el proceso,
+	// fallaría.
+	working := h.svc.command
 	h.svc.command = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, "this-binary-does-not-exist")
 	}
-	if _, err := h.svc.Probe(context.Background(), "https://www.youtube.com/watch?v=aBcDeFgHiJk"); err != nil {
+	if _, err := h.svc.probe(context.Background(), "https://www.youtube.com/watch?v=aBcDeFgHiJk", true); err != nil {
 		t.Fatalf("cached probe: %v", err)
 	}
+	// «Ver calidades» siempre vuelve a preguntar (la red pudo cambiar).
+	if _, err := h.svc.Probe(context.Background(), "https://www.youtube.com/watch?v=aBcDeFgHiJk"); err == nil {
+		t.Fatal("explicit Probe must not be served from the cache")
+	}
+	h.svc.command = working
 	if _, err := h.svc.Probe(context.Background(), "https://vimeo.com/1"); !errors.Is(err, ErrInvalidURL) {
 		t.Fatalf("invalid url: %v", err)
 	}

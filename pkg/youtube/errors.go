@@ -23,6 +23,8 @@ func UserMessage(err error) string {
 		return i18n.T("youtube.errBotCheck")
 	case errors.Is(err, ErrCookies):
 		return i18n.T("youtube.errCookies")
+	case errors.Is(err, ErrForbidden):
+		return i18n.T("youtube.errForbidden")
 	case errors.Is(err, ErrStalled):
 		return i18n.T("youtube.errStalled", int(stallTimeout.Minutes()))
 	case errors.Is(err, ErrUnknownFormat):
@@ -53,3 +55,12 @@ func (p permanentError) Unwrap() error   { return p.err }
 func (p permanentError) Permanent() bool { return true }
 
 func permanent(err error) error { return permanentError{err: err} }
+
+// localizedError es un error reintentable cuyo texto es el traducido (el que
+// el motor guarda en el historial si al final falla).
+type localizedError struct{ err error }
+
+func (l localizedError) Error() string { return UserMessage(l.err) }
+func (l localizedError) Unwrap() error { return l.err }
+
+func localized(err error) error { return localizedError{err: err} }

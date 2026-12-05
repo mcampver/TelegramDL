@@ -256,7 +256,17 @@ func ExtractError(stderr string) string {
 			continue
 		}
 		if strings.HasPrefix(l, "ERROR:") {
-			return strings.TrimSpace(strings.TrimPrefix(l, "ERROR:"))
+			msg := strings.TrimSpace(strings.TrimPrefix(l, "ERROR:"))
+			// Con partes, yt-dlp solo dice «ffmpeg exited with code N» y el
+			// motivo real (p. ej. «Server returned 403 Forbidden») está en
+			// las líneas de ffmpeg de más arriba. Se rescata para poder
+			// reconocerlo y enseñarlo.
+			if strings.HasPrefix(strings.ToLower(msg), "ffmpeg exited with code") {
+				if cause := ffmpegCause(lines[:i]); cause != "" {
+					return "ffmpeg: " + cause
+				}
+			}
+			return msg
 		}
 		if last == "" {
 			last = l
@@ -264,6 +274,30 @@ func ExtractError(stderr string) string {
 	}
 	return last
 }
+
+// ffmpegCause busca, de abajo arriba, la línea de ffmpeg que explica el fallo.
+func ffmpegCause(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		lower := strings.ToLower(l)
+		if strings.Contains(lower, "server returned") || strings.Contains(lower, "http error") ||
+			strings.Contains(lower, "connection") || strings.Contains(lower, "timed out") {
+			// Quita el prefijo «[https @ 0x...]» o «Error opening input:».
+			if j := strings.Index(l, "] "); strings.HasPrefix(l, "[") && j > 0 {
+				l = l[j+2:]
+			}
+			l = strings.TrimPrefix(l, "Error opening input: ")
+			l = strings.TrimPrefix(l, "Error opening input files: ")
+			return strings.TrimSpace(l)
+		}
+	}
+	return ""
+}
+
+// ErrForbidden: YouTube rechaza el enlace del vídeo (403). Los enlaces van
+// atados a la IP con la que se leyeron las calidades: pasa sobre todo si se
+// activa o desactiva la VPN entre «Ver calidades» y la descarga.
+var ErrForbidden = errors.New("YouTube refused the video link (403)")
 
 // ClassifyError convierte el mensaje de yt-dlp en un error con centinela
 // cuando hay uno reconocible.
@@ -276,6 +310,9 @@ func ClassifyError(msg string) error {
 		strings.Contains(lower, "dpapi") || strings.Contains(lower, "failed to load cookies") ||
 		strings.Contains(lower, "cookies from browser") {
 		return ErrCookies
+	}
+	if strings.Contains(lower, "403") && (strings.Contains(lower, "forbidden") || strings.Contains(lower, "http error")) {
+		return ErrForbidden
 	}
 	if msg == "" {
 		return errors.New("yt-dlp failed")

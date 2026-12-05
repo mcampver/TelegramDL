@@ -148,14 +148,23 @@ func (s *Service) runOptions(destDir string) RunOptions {
 	return o
 }
 
-// Probe lee las calidades de un vídeo.
+// Probe lee las calidades de un vídeo. Es lo que hace «Ver calidades» y
+// siempre pregunta a YouTube: los enlaces que devuelve van atados a la IP de
+// ese momento, y reutilizar unos leídos antes de activar o desactivar la VPN
+// daba 403 en todas las partes.
 func (s *Service) Probe(ctx context.Context, rawURL string) (VideoInfo, error) {
+	return s.probe(ctx, rawURL, false)
+}
+
+// probe lee las calidades; con useCache reutiliza las leídas hace menos de
+// probeCacheTTL (lo usa Queue justo después de «Ver calidades»).
+func (s *Service) probe(ctx context.Context, rawURL string, useCache bool) (VideoInfo, error) {
 	id, err := ParseVideoURL(rawURL)
 	if err != nil {
 		return VideoInfo{}, err
 	}
 	s.mu.Lock()
-	if c, ok := s.cache[id]; ok && time.Since(c.at) < probeCacheTTL {
+	if c, ok := s.cache[id]; ok && useCache && time.Since(c.at) < probeCacheTTL {
 		s.mu.Unlock()
 		return c.info, nil
 	}
@@ -211,7 +220,7 @@ type QueueResult struct {
 
 // Queue encola la descarga de un vídeo, entera o en partes.
 func (s *Service) Queue(ctx context.Context, req QueueRequest) (QueueResult, error) {
-	info, err := s.Probe(ctx, req.URL)
+	info, err := s.probe(ctx, req.URL, true)
 	if err != nil {
 		return QueueResult{}, err
 	}
@@ -485,16 +494,17 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 	if waitErr != nil {
 		msg := ExtractError(stderr.String())
 		classified := ClassifyError(msg)
-		if opts.InfoJSON != "" && looksExpired(msg) {
-			// Las URL del JSON guardado ya no valen: se tira y el reintento
-			// del motor vuelve a preguntar a YouTube.
+		if opts.InfoJSON != "" && (looksExpired(msg) || errors.Is(classified, ErrForbidden)) {
+			// Las URL del JSON guardado ya no valen (caducadas o atadas a otra
+			// IP): se tira y el reintento del motor vuelve a preguntar a
+			// YouTube con la conexión actual.
 			s.dropInfo(task.VideoID)
-			return "", classified
+			return "", localized(classified)
 		}
 		if errors.Is(classified, ErrBotCheck) || errors.Is(classified, ErrCookies) || isPermanentMessage(msg) {
 			return "", permanent(classified)
 		}
-		return "", classified
+		return "", localized(classified)
 	}
 
 	if st, err := os.Stat(final); err == nil && !st.IsDir() {
