@@ -1,0 +1,32 @@
+{
+  "id": "aBcDeFgHiJk",
+  "title": "Concierto completo 4K",
+  "uploader": "Canal de prueba",
+  "channel": "Canal de prueba",
+  "duration": 3600,
+  "thumbnail": "https://i.ytimg.com/vi/aBcDeFgHiJk/maxresdefault.jpg",
+  "is_live": false,
+  "live_status": "not_live",
+  "_type": "video",
+  "formats": [
+    {"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none", "protocol": "mhtml", "format_note": "storyboard"},
+    {"format_id": "139", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "abr": 48.8, "tbr": 48.8, "filesize": 21960000, "protocol": "https", "language_preference": -1},
+    {"format_id": "140-drc", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "tbr": 129.5, "filesize": 58275000, "protocol": "https", "language_preference": -1},
+    {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "tbr": 129.5, "filesize": 58275000, "protocol": "https", "language_preference": -1},
+    {"format_id": "250", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 64.1, "tbr": 64.1, "filesize_approx": 28800000, "protocol": "https", "language_preference": -1},
+    {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 135.2, "tbr": 135.2, "filesize": 60840000, "protocol": "https", "language_preference": -1},
+    {"format_id": "251-es", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 140.0, "tbr": 140.0, "filesize": 63000000, "protocol": "https", "language": "es", "language_preference": -10},
+    {"format_id": "18", "ext": "mp4", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "width": 640, "height": 360, "fps": 25, "tbr": 501.0, "filesize_approx": 225450000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "93", "ext": "mp4", "vcodec": "avc1.4D401E", "acodec": "mp4a.40.2", "width": 640, "height": 360, "fps": 25, "tbr": 800.0, "protocol": "m3u8_native", "dynamic_range": "SDR"},
+    {"format_id": "134", "ext": "mp4", "vcodec": "avc1.4D401E", "acodec": "none", "width": 640, "height": 360, "fps": 25, "tbr": 320.0, "filesize": 144000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "243", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 640, "height": 360, "fps": 25, "tbr": 280.0, "filesize": 126000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "136", "ext": "mp4", "vcodec": "avc1.4D401F", "acodec": "none", "width": 1280, "height": 720, "fps": 25, "tbr": 1500.0, "filesize": 675000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "136-hls", "ext": "mp4", "vcodec": "avc1.4D401F", "acodec": "none", "width": 1280, "height": 720, "fps": 25, "tbr": 1600.0, "protocol": "m3u8_native", "dynamic_range": "SDR"},
+    {"format_id": "137", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "width": 1920, "height": 1080, "fps": 25, "tbr": 4000.0, "filesize": 1800000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "248", "ext": "webm", "vcodec": "vp09.00.40.08", "acodec": "none", "width": 1920, "height": 1080, "fps": 25, "tbr": 2600.0, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "299", "ext": "mp4", "vcodec": "avc1.64002a", "acodec": "none", "width": 1920, "height": 1080, "fps": 50, "tbr": 6000.0, "filesize": 2700000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "313", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 3840, "height": 2160, "fps": 25, "tbr": 16000.0, "filesize_approx": 7200000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "337", "ext": "webm", "vcodec": "vp09.02.51.10", "acodec": "none", "width": 3840, "height": 2160, "fps": 25, "tbr": 30000.0, "filesize": 13500000000, "protocol": "https", "dynamic_range": "HDR10"},
+    {"format_id": "401", "ext": "mp4", "vcodec": "av01.0.12M.08", "acodec": "none", "width": 3840, "height": 2160, "fps": 25, "tbr": 18000.0, "filesize": 8100000000, "protocol": "https", "dynamic_range": "SDR"}
+  ]
+}

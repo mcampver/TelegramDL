@@ -28,6 +28,7 @@ import (
 	"golang.org/x/net/netutil"
 
 	"tgdown/pkg/config"
+	"tgdown/pkg/directdl"
 	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/jly"
@@ -38,6 +39,7 @@ import (
 	"tgdown/pkg/storage"
 	"tgdown/pkg/telegram"
 	"tgdown/pkg/updater"
+	"tgdown/pkg/youtube"
 )
 
 type Server struct {
@@ -47,6 +49,8 @@ type Server struct {
 	listener   *listener.ListenerEngine
 	scanner    *scanner.ScannerService
 	updater    *updater.AppUpdater
+	youtube    *youtube.Service
+	direct     *directdl.Service
 	config     config.Config
 	assets     fs.FS
 
@@ -1380,6 +1384,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/open", s.handleOpenDownload)
 	mux.HandleFunc("/api/open-folder", s.handleOpenFolder)
 
+	// YouTube (ver youtube.go)
+	s.registerYouTubeRoutes(mux)
+
 	// Settings
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/settings/speed", s.handleSpeedLimit)
@@ -1715,6 +1722,10 @@ func (s *Server) buildStateSnapshot() map[string]any {
 	// cuenta atrás, sin fiarse del reloj del dispositivo que lo mira.
 	snap["shutdown_pending_at"] = shutdownPendingAt
 
+	// Aviso de reserva de disco: el panel abre un modal informativo cuando las
+	// descargas se pausan por quedarse sin el espacio mínimo configurado.
+	snap["disk_reserve_low"] = s.downloader.DiskReserveLow()
+
 	var floodWaitUntil float64
 	if until := s.downloader.GetFloodWaitUntil(); !until.IsZero() {
 		floodWaitUntil = float64(until.Unix())
@@ -1743,15 +1754,15 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 
 	res := map[string]any{
-		"configured":      st.Configured,
-		"has_credentials": st.HasCredentials,
-		"authorized":      st.Authorized,
-		"authenticated":   st.Authenticated,
-		"state":           st.State,
+		"configured":       st.Configured,
+		"has_credentials":  st.HasCredentials,
+		"authorized":       st.Authorized,
+		"authenticated":    st.Authenticated,
+		"state":            st.State,
 		"connection_error": st.ConnectionError,
-		"phone":           st.Phone,
-		"user":            st.User,
-		"language":        configuredLang,
+		"phone":            st.Phone,
+		"user":             st.User,
+		"language":         configuredLang,
 	}
 	s.jsonResponse(w, http.StatusOK, res)
 }
@@ -2335,6 +2346,21 @@ func (s *Server) EnqueueURL(ctx context.Context, rawURL string) error {
 		return nil
 	}
 
+	// Un enlace de vídeo de YouTube no es un archivo: va por la vista YouTube.
+	if _, ytErr := youtube.ParseVideoURL(clean); ytErr == nil {
+		return errors.New(i18n.T("direct.useYouTubeView"))
+	}
+	// Enlaces http(s) que no son de Telegram: descarga directa (directdl).
+	if svc := s.directService(); svc != nil && directdl.IsDirectURL(clean) {
+		if _, err := svc.Queue(ctx, clean); err != nil {
+			if errors.Is(err, directdl.ErrQueueFull) {
+				return ErrQueueFull
+			}
+			return errors.New(directdl.UserMessage(err))
+		}
+		return nil
+	}
+
 	parsed, err := downloader.ParseURL(clean)
 	if err != nil {
 		return fmt.Errorf("error parsing URL: %w", err)
@@ -2352,16 +2378,38 @@ func (s *Server) EnqueueURL(ctx context.Context, rawURL string) error {
 		chatID = resolvedID
 	}
 
+	storyIDs := []int{}
+	if parsed.IsStory && parsed.AllStories {
+		if err := s.clientMgr.WaitReady(ctx); err != nil {
+			return fmt.Errorf("Telegram client not ready: %w", err)
+		}
+		ids, err := s.downloader.FetchPeerStoryIDs(ctx, chatID)
+		if err != nil {
+			return fmt.Errorf("could not fetch stories for chat: %w", err)
+		}
+		storyIDs = ids
+	} else {
+		for id := parsed.StartMsgID; id <= parsed.EndMsgID; id++ {
+			storyIDs = append(storyIDs, id)
+		}
+	}
+
 	jobID := config.NewID()
-	for msgID := parsed.StartMsgID; msgID <= parsed.EndMsgID; msgID++ {
+	source := "manual"
+	filePrefix := "mensaje_"
+	if parsed.IsStory {
+		source = "story"
+		filePrefix = "historia_"
+	}
+	for _, msgID := range storyIDs {
 		item := storage.DownloadItem{
 			ID:        config.NewID(),
 			JobID:     jobID,
 			MessageID: int64(msgID),
 			ChatID:    chatID,
 			Status:    "queued",
-			Source:    "manual",
-			FileName:  fmt.Sprintf("mensaje_%d", msgID),
+			Source:    source,
+			FileName:  fmt.Sprintf("%s%d", filePrefix, msgID),
 		}
 		// "" = rechazado por techo de cola (SEC-21). Se corta el rango aquí:
 		// el caller decide la respuesta HTTP. El broadcast va antes de salir
@@ -2624,7 +2672,11 @@ func (s *Server) handleDownloadsRoute(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		_ = s.downloader.DeleteDownload(subpath, delFile)
+		if err := s.downloader.DeleteDownload(subpath, delFile); err != nil {
+			logbus.Error(logbus.CatDownloads, i18n.T("downloader.deleteDownloadError", err.Error()), "")
+			s.errorResponse(w, http.StatusInternalServerError, i18n.T("downloader.deleteDownloadError", err.Error()))
+			return
+		}
 		s.listener.RemoveItem(subpath)
 		s.jsonResponse(w, http.StatusOK, map[string]string{"status": "ok"})
 		return
@@ -2733,7 +2785,11 @@ func (s *Server) handleDeleteDownload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	_ = s.downloader.DeleteDownload(id, delFile)
+	if err := s.downloader.DeleteDownload(id, delFile); err != nil {
+		logbus.Error(logbus.CatDownloads, i18n.T("downloader.deleteDownloadError", err.Error()), "")
+		s.errorResponse(w, http.StatusInternalServerError, i18n.T("downloader.deleteDownloadError", err.Error()))
+		return
+	}
 	s.listener.RemoveItem(id)
 	s.jsonResponse(w, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -2761,6 +2817,21 @@ func (s *Server) handleOpenDownload(w http.ResponseWriter, r *http.Request) {
 		s.errorResponse(w, http.StatusNotFound, i18n.T("server.fileNotFound"))
 		return
 	}
+	// Defensa en profundidad: una ruta guardada por una importación manipulada
+	// (o por una base editada) no debe abrirse. La validación de la entrada se
+	// hace en ImportDownloads; aquí se comprueba antes de tocar el sistema.
+	s.mu.RLock()
+	downloadFolder := s.config.DownloadFolder
+	s.mu.RUnlock()
+	if downloadFolder == "" {
+		downloadFolder = config.GetDefaultDownloadFolder()
+	}
+	if !downloader.ItemFilePathTrusted(*item, downloadFolder) {
+		logbus.Warn(logbus.CatServer, i18n.T("server.unsafeFilePath"),
+			i18n.T("server.requestOriginDetail", requestOrigin(r)))
+		s.errorResponse(w, http.StatusForbidden, i18n.T("server.unsafeFilePath"))
+		return
+	}
 
 	go openInSystem(item.FilePath)
 
@@ -2783,36 +2854,44 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.mu.RLock()
+	baseDir := s.config.DownloadFolder
+	s.mu.RUnlock()
+	if baseDir == "" {
+		baseDir = config.GetDefaultDownloadFolder()
+	}
+
 	var folderPath string
 	if item.FilePath != "" {
+		// Igual que en handleOpenDownload: no se abre una carpeta derivada de
+		// una ruta que no supera la validación.
+		if !downloader.ItemFilePathTrusted(*item, baseDir) {
+			logbus.Warn(logbus.CatServer, i18n.T("server.unsafeFilePath"),
+				i18n.T("server.requestOriginDetail", requestOrigin(r)))
+			s.errorResponse(w, http.StatusForbidden, i18n.T("server.unsafeFilePath"))
+			return
+		}
 		folderPath = filepath.Dir(item.FilePath)
 	} else if item.SubFolder != "" {
-		s.mu.RLock()
-		baseDir := s.config.DownloadFolder
-		s.mu.RUnlock()
-		if baseDir == "" {
-			baseDir = config.GetDefaultDownloadFolder()
+		// La subcarpeta se valida antes de unirla: una entrada antigua o
+		// manipulada podría traer «..» o una ruta absoluta.
+		subFolder := downloader.SafeRelativePath(item.SubFolder)
+		if subFolder == "" {
+			logbus.Warn(logbus.CatServer, i18n.T("server.unsafeFilePath"),
+				i18n.T("server.requestOriginDetail", requestOrigin(r)))
+			s.errorResponse(w, http.StatusForbidden, i18n.T("server.unsafeFilePath"))
+			return
 		}
-		folderPath = filepath.Join(baseDir, item.SubFolder)
+		folderPath = filepath.Join(baseDir, subFolder)
 	}
 
 	if folderPath == "" {
-		s.mu.RLock()
-		folderPath = s.config.DownloadFolder
-		s.mu.RUnlock()
-		if folderPath == "" {
-			folderPath = config.GetDefaultDownloadFolder()
-		}
+		folderPath = baseDir
 	}
 
 	// Si la subcarpeta concreta no existe en disco, abrir la carpeta de descargas principal
 	if _, err := os.Stat(folderPath); err != nil {
-		s.mu.RLock()
-		folderPath = s.config.DownloadFolder
-		s.mu.RUnlock()
-		if folderPath == "" {
-			folderPath = config.GetDefaultDownloadFolder()
-		}
+		folderPath = baseDir
 	}
 
 	go openInSystem(folderPath)
@@ -2928,6 +3007,18 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			cfg.SpeedLimit.Unit = unit
 		}
 	}
+	if v, ok := raw["min_free_space"].(map[string]any); ok {
+		if val, ok := v["value"]; ok && val != nil {
+			if f, ok := val.(float64); ok {
+				cfg.MinFreeSpace.Value = f
+			} else {
+				cfg.MinFreeSpace.Value = float64(config.ParseInt64(val))
+			}
+		}
+		if unit, ok := v["unit"].(string); ok && strings.TrimSpace(unit) != "" {
+			cfg.MinFreeSpace.Unit = unit
+		}
+	}
 	if v, ok := raw["listener_enabled"]; ok && v != nil {
 		if b, ok := v.(bool); ok {
 			cfg.ListenerEnabled = b
@@ -2976,6 +3067,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if v, ok := raw["bot_file_naming_mode"]; ok && v != nil {
 		if sVal, ok := v.(string); ok {
 			cfg.BotFileNamingMode = sVal
+		}
+	}
+	if v, ok := raw["youtube_cookies_browser"]; ok && v != nil {
+		if sVal, ok := v.(string); ok {
+			cfg.YouTubeCookiesBrowser = sVal
 		}
 	}
 	if v, ok := raw["proxy_enabled"]; ok && v != nil {
@@ -4111,7 +4207,6 @@ func (s *Server) handleSystemDisk(w http.ResponseWriter, r *http.Request) {
 	s.jsonResponse(w, http.StatusOK, disk)
 }
 
-
 func (s *Server) handleServerBinding(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		s.errorResponse(w, http.StatusMethodNotAllowed, i18n.T("server.methodNotAllowed"))
@@ -4333,6 +4428,11 @@ func (s *Server) handleUpdateProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleInstallUpdate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.errorResponse(w, http.StatusMethodNotAllowed, i18n.T("server.methodNotAllowed"))
+		return
+	}
+
 	s.mu.RLock()
 	rel := s.latestRel
 	s.mu.RUnlock()
@@ -4374,6 +4474,11 @@ func (s *Server) handlePostponeUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.errorResponse(w, http.StatusMethodNotAllowed, i18n.T("server.methodNotAllowed"))
+		return
+	}
+
 	s.jsonResponse(w, http.StatusOK, map[string]string{"status": "ok"})
 	go func() {
 		time.Sleep(500 * time.Millisecond)
@@ -4704,16 +4809,30 @@ func (s *Server) runBotListener(ctx context.Context, token string, authorizedCha
 	// Obtener el último update_id al arrancar para no procesar mensajes antiguos acumulados
 	initReqURL := fmt.Sprintf("%s?offset=-1&limit=1", apiURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, initReqURL, nil)
-	if err == nil {
+	if err != nil {
+		if ctx.Err() == nil {
+    		safeErr := notifier.RedactError(err, token)
+      		log.Printf("[BOT LISTENER] error al crear petición de inicialización: %v", safeErr)
+      		logbus.Warn(logbus.CatListener, "Error al crear petición de inicialización del bot de Telegram", safeErr.Error())
+		}
+	} else {
 		resp, err := client.Do(req)
-		if err == nil {
+		if err != nil {
+			if ctx.Err() == nil {
+				safeErr := notifier.RedactError(err, token)
+				log.Printf("[BOT LISTENER] error al ejecutar petición de inicialización: %v", safeErr)
+				logbus.Warn(logbus.CatListener, "Error al ejecutar petición de inicialización del bot de Telegram", safeErr.Error())
+			}
+		} else {
 			var initRes struct {
 				OK     bool `json:"ok"`
 				Result []struct {
 					UpdateID int `json:"update_id"`
 				} `json:"result"`
 			}
-			if json.NewDecoder(resp.Body).Decode(&initRes) == nil && initRes.OK && len(initRes.Result) > 0 {
+			if decodeErr := json.NewDecoder(resp.Body).Decode(&initRes); decodeErr != nil {
+				log.Printf("[BOT LISTENER] error al decodificar respuesta de inicialización: %v", decodeErr)
+			} else if initRes.OK && len(initRes.Result) > 0 {
 				offset = initRes.Result[0].UpdateID + 1
 			}
 			resp.Body.Close()
@@ -4730,6 +4849,11 @@ func (s *Server) runBotListener(ctx context.Context, token string, authorizedCha
 		pollURL := fmt.Sprintf("%s?offset=%d&timeout=20", apiURL, offset)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pollURL, nil)
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("[BOT LISTENER] error al crear petición de polling: %v", err)
+			logbus.Warn(logbus.CatListener, "Error al crear petición de bot listener", err.Error())
 			select {
 			case <-ctx.Done():
 				return
@@ -4740,6 +4864,12 @@ func (s *Server) runBotListener(ctx context.Context, token string, authorizedCha
 
 		resp, err := client.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			safeErr := notifier.RedactError(err, token)
+			log.Printf("[BOT LISTENER] error al consultar Telegram Bot API: %v", safeErr)
+			logbus.Warn(logbus.CatListener, "Error al consultar Telegram Bot API", safeErr.Error())
 			select {
 			case <-ctx.Done():
 				return
@@ -4757,6 +4887,16 @@ func (s *Server) runBotListener(ctx context.Context, token string, authorizedCha
 		resp.Body.Close()
 
 		if decodeErr != nil || !res.OK {
+			if ctx.Err() != nil {
+				return
+			}
+			if decodeErr != nil {
+				log.Printf("[BOT LISTENER] error al decodificar respuesta del bot: %v", decodeErr)
+				logbus.Warn(logbus.CatListener, "Error al decodificar respuesta del bot listener", decodeErr.Error())
+			} else if !res.OK {
+				log.Printf("[BOT LISTENER] respuesta no OK del bot listener de Telegram")
+				logbus.Warn(logbus.CatListener, "Respuesta no OK de Telegram Bot API", "")
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -4991,7 +5131,9 @@ func (s *Server) runBotListener(ctx context.Context, token string, authorizedCha
 
 			if cmd == "/history" {
 				text, keyboard := s.botHistoryPage(0)
-				if err := n.SendMessageWithKeyboardSync(ctx, text, keyboard); err != nil { log.Printf("[BOT LISTENER] /history: %v", err) }
+				if err := n.SendMessageWithKeyboardSync(ctx, text, keyboard); err != nil {
+					log.Printf("[BOT LISTENER] /history: %v", err)
+				}
 				continue
 			}
 
@@ -5523,7 +5665,11 @@ func (s *Server) botHistoryPage(offset int) (string, map[string]any) {
 		return "<b>Historial de descargas</b>\n\nNo hay descargas completadas, canceladas o fallidas.", map[string]any{"inline_keyboard": [][]map[string]string{}}
 	}
 	lines := make([]string, 0, end-offset)
-	rows := make([][]map[string]string, 0, end-offset+2)
+	// Los números se agrupan en filas de cinco para que el teclado muestre una
+	// cuadrícula compacta en lugar de un botón por fila.
+	const numbersPerRow = 5
+	rows := make([][]map[string]string, 0, (end-offset)/numbersPerRow+3)
+	numberRow := make([]map[string]string, 0, numbersPerRow)
 	for i := offset; i < end; i++ {
 		item := items[i]
 		status := "cancelado"
@@ -5537,13 +5683,25 @@ func (s *Server) botHistoryPage(offset int) (string, map[string]any) {
 			name = item.ID
 		}
 		lines = append(lines, fmt.Sprintf("%d. %s (%s)", i+1, html.EscapeString(name), status))
-		rows = append(rows, []map[string]string{{"text": fmt.Sprintf("%d", i+1), "callback_data": fmt.Sprintf("hist:select:%d:%d", offset, i-offset)}})
+		numberRow = append(numberRow, map[string]string{"text": fmt.Sprintf("%d", i+1), "callback_data": fmt.Sprintf("hist:select:%d:%d", offset, i-offset)})
+		if len(numberRow) == numbersPerRow {
+			rows = append(rows, numberRow)
+			numberRow = make([]map[string]string, 0, numbersPerRow)
+		}
+	}
+	if len(numberRow) > 0 {
+		rows = append(rows, numberRow)
+	}
+	// Navegación: ambas acciones comparten fila cuando existen las dos.
+	navRow := make([]map[string]string, 0, 2)
+	if offset > 0 {
+		navRow = append(navRow, map[string]string{"text": "Anterior", "callback_data": fmt.Sprintf("hist:page:%d", offset-10)})
 	}
 	if end < len(items) {
-		rows = append(rows, []map[string]string{{"text": "Siguiente", "callback_data": fmt.Sprintf("hist:page:%d", end)}})
+		navRow = append(navRow, map[string]string{"text": "Siguiente", "callback_data": fmt.Sprintf("hist:page:%d", end)})
 	}
-	if offset > 0 {
-		rows = append(rows, []map[string]string{{"text": "Anterior", "callback_data": fmt.Sprintf("hist:page:%d", offset-10)}})
+	if len(navRow) > 0 {
+		rows = append(rows, navRow)
 	}
 	return fmt.Sprintf("<b>Historial de descargas</b> (%d–%d de %d)\n\n%s", offset+1, end, len(items), strings.Join(lines, "\n")), map[string]any{"inline_keyboard": rows}
 }

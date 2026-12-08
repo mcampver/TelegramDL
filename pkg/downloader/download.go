@@ -38,6 +38,12 @@ func (e *Engine) resolveItemMetadata(itemID string) {
 	itemData := *item
 	e.mu.RUnlock()
 
+	// Las tareas externas no tienen mensaje de Telegram que consultar: su
+	// nombre y tamaño los pone el servicio que las encola.
+	if IsExternalItem(itemData) {
+		return
+	}
+
 	// Si ya tiene nombre real y tamaño, no hacer nada.
 	//
 	// La comprobación va ANTES del semáforo. Antes iba después, así que un rango
@@ -45,7 +51,7 @@ func (e *Engine) resolveItemMetadata(itemID string) {
 	// mayoría ni necesitaba, cada una con un temporizador de un minuto vivo. De
 	// `itemData` solo se usan ChatID y MessageID más abajo, y esos no cambian
 	// nunca, así que leerlo aquí es igual de válido que leerlo después.
-	if itemData.FileName != "" && !strings.HasPrefix(strings.ToLower(itemData.FileName), "mensaje_") && itemData.TotalBytes > 0 {
+	if itemData.FileName != "" && !strings.HasPrefix(strings.ToLower(itemData.FileName), "mensaje_") && !strings.HasPrefix(strings.ToLower(itemData.FileName), "historia_") && itemData.TotalBytes > 0 {
 		return
 	}
 
@@ -67,7 +73,7 @@ func (e *Engine) resolveItemMetadata(itemID string) {
 		return
 	}
 
-	msg, err := e.fetchMessage(ctx, itemData.ChatID, int(itemData.MessageID))
+	msg, err := e.fetchMessageOrStory(ctx, itemData.ChatID, int(itemData.MessageID), itemData.IsStory())
 	if err != nil {
 		// Aquí es donde se descubre, mientras la tarea todavía espera turno en
 		// la cola, que ese ID del rango no existe. Se descarta ya, en vez de
@@ -108,7 +114,7 @@ func (e *Engine) resolveItemMetadata(itemID string) {
 	// sobrescrito. Solo se rellena el nombre cuando está vacío o es un
 	// placeholder «mensaje_<id>», que es como llegan los rangos y las descargas
 	// manuales por ID.
-	if it.FileName == "" || strings.HasPrefix(strings.ToLower(it.FileName), "mensaje_") {
+	if it.FileName == "" || strings.HasPrefix(strings.ToLower(it.FileName), "mensaje_") || strings.HasPrefix(strings.ToLower(it.FileName), "historia_") {
 		it.FileName = media.FileName
 	}
 	it.Kind = string(media.Kind)
@@ -145,6 +151,10 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 		return errors.New("download not found")
 	}
 
+	if IsExternalItem(itemData) {
+		return e.executeExternal(ctx, itemID, itemData)
+	}
+
 	if err := e.clientMgr.WaitReady(ctx); err != nil {
 		log.Printf("[DOWNLOAD ERROR] %s", i18n.T("downloads.clientNotReadyErr", itemID, err))
 		return fmt.Errorf("Telegram client not ready: %w", err)
@@ -165,7 +175,18 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 		destination = filepath.Join(downloadFolder, sub)
 	}
 
-	_ = os.MkdirAll(destination, 0755)
+	if err := os.MkdirAll(destination, 0755); err != nil {
+		log.Printf("[DOWNLOAD ERROR] %s: %v", i18n.T("listener.mkdirError", destination, err), err)
+		logbus.Error(logbus.CatDownloads, i18n.T("listener.mkdirError", destination, err.Error()), "")
+		return fmt.Errorf("error creando directorio de destino %s: %w", destination, err)
+	}
+
+	// Reserva de disco: si ya no queda el espacio mínimo configurado, la tarea
+	// no llega ni a crear el temporal. Se devuelve el centinela para que el
+	// motor la deje en pausa en vez de marcarla como fallida.
+	if err := e.checkDiskReserve(true); err != nil {
+		return err
+	}
 
 	e.mu.Lock()
 	cachedMsg := e.messageCache[itemID]
@@ -179,7 +200,7 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 	} else {
 		log.Printf("[DOWNLOAD] %s", i18n.T("downloads.fetchingMsg", itemData.MessageID, itemData.ChatID))
 		var err error
-		msg, err = e.fetchMessage(ctx, itemData.ChatID, int(itemData.MessageID))
+		msg, err = e.fetchMessageOrStory(ctx, itemData.ChatID, int(itemData.MessageID), itemData.IsStory())
 		if err != nil {
 			log.Printf("[DOWNLOAD ERROR] %s", i18n.T("downloads.fetchMsgError", itemData.MessageID, err))
 			return fmt.Errorf("error fetching message: %w", err)
@@ -198,7 +219,7 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 	e.mu.Lock()
 	currentFileName := itemData.FileName
 	// Si el nombre actual es un placeholder, lo actualizamos al nombre real extraído
-	if strings.HasPrefix(strings.ToLower(currentFileName), "mensaje_") || currentFileName == "" {
+	if strings.HasPrefix(strings.ToLower(currentFileName), "mensaje_") || strings.HasPrefix(strings.ToLower(currentFileName), "historia_") || currentFileName == "" {
 		currentFileName = mediaInfo.FileName
 		if actual, ok := e.downloads[itemID]; ok {
 			actual.FileName = currentFileName
@@ -265,6 +286,24 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 	e.notifyState(cp)
 
 	tempPath := finalPath + ".temp"
+
+	// Comprobar la reserva de disco considerando el tamaño del archivo antes
+	// de crear/abrir el archivo temporal (.temp) en el sistema de archivos.
+	var neededBytes int64
+	if mediaInfo.FileSize > 0 {
+		neededBytes = mediaInfo.FileSize
+		if stat, statErr := os.Stat(tempPath); statErr == nil {
+			if stat.Size() <= mediaInfo.FileSize {
+				neededBytes -= stat.Size()
+			} else {
+				neededBytes = 0
+			}
+		}
+	}
+	if err := e.checkDiskReserveNeeded(neededBytes, true); err != nil {
+		return err
+	}
+
 	tempFile, err := os.OpenFile(tempPath, os.O_CREATE|os.O_RDWR, 0666)
 	if err != nil {
 		return fmt.Errorf("error opening temporary file: %w", err)
@@ -441,6 +480,171 @@ func (e *Engine) executeDownload(ctx context.Context, itemID string) error {
 // FetchMessage obtiene un mensaje de Telegram mediante MTProto.
 func (e *Engine) FetchMessage(ctx context.Context, chatID int64, msgID int) (*tg.Message, error) {
 	return e.fetchMessage(ctx, chatID, msgID)
+}
+
+func (e *Engine) getInputPeer(ctx context.Context, chatID int64) (tg.InputPeerClass, error) {
+	raw := e.clientMgr.RawClient()
+	if raw == nil {
+		return nil, errors.New("client not connected")
+	}
+
+	if chatID > 0 {
+		if selfID, _, err := e.clientMgr.GetSelfInfo(ctx); err == nil && selfID == chatID {
+			return &tg.InputPeerSelf{}, nil
+		}
+
+		accessHash, found := e.clientMgr.GetUserAccessHash(chatID)
+		if !found {
+			_ = e.clientMgr.FetchDialogs(ctx)
+			accessHash, found = e.clientMgr.GetUserAccessHash(chatID)
+		}
+		if !found {
+			if usersRes, err := raw.UsersGetUsers(ctx, []tg.InputUserClass{
+				&tg.InputUser{UserID: chatID, AccessHash: 0},
+			}); err == nil {
+				for _, u := range usersRes {
+					if usr, ok := u.(*tg.User); ok && usr.ID == chatID {
+						accessHash = usr.AccessHash
+						found = true
+						e.clientMgr.SetUserAccessHash(chatID, accessHash)
+						break
+					}
+				}
+			}
+		}
+		return &tg.InputPeerUser{UserID: chatID, AccessHash: accessHash}, nil
+	}
+
+	isChannel := false
+	channelID := -chatID
+	s := strconv.FormatInt(chatID, 10)
+	if strings.HasPrefix(s, "-100") && len(s) > 4 {
+		isChannel = true
+		if parsed, err := strconv.ParseInt(s[4:], 10, 64); err == nil {
+			channelID = parsed
+		}
+	}
+
+	if isChannel {
+		accessHash, found := e.clientMgr.GetChannelAccessHash(channelID)
+		if !found {
+			_ = e.clientMgr.FetchDialogs(ctx)
+			accessHash, found = e.clientMgr.GetChannelAccessHash(channelID)
+		}
+		if !found {
+			if chatsRes, err := raw.ChannelsGetChannels(ctx, []tg.InputChannelClass{
+				&tg.InputChannel{ChannelID: channelID, AccessHash: 0},
+			}); err == nil {
+				if mc, ok := chatsRes.(*tg.MessagesChats); ok {
+					for _, c := range mc.Chats {
+						if ch, ok := c.(*tg.Channel); ok && ch.ID == channelID {
+							accessHash = ch.AccessHash
+							found = true
+							e.clientMgr.SetChannelAccessHash(channelID, accessHash)
+							break
+						}
+					}
+				}
+			}
+		}
+		return &tg.InputPeerChannel{ChannelID: channelID, AccessHash: accessHash}, nil
+	}
+
+	return &tg.InputPeerChat{ChatID: -chatID}, nil
+}
+
+// FetchStory obtiene una historia de Telegram mediante MTProto.
+func (e *Engine) FetchStory(ctx context.Context, chatID int64, storyID int) (*tg.StoryItem, error) {
+	return e.fetchStory(ctx, chatID, storyID)
+}
+
+// FetchPeerStoryIDs obtiene los IDs de todas las historias activas de un usuario o canal.
+func (e *Engine) FetchPeerStoryIDs(ctx context.Context, chatID int64) ([]int, error) {
+	raw := e.clientMgr.RawClient()
+	if raw == nil {
+		return nil, errors.New("client not connected")
+	}
+
+	peer, err := e.getInputPeer(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := raw.StoriesGetPeerStories(ctx, peer)
+	if err != nil {
+		log.Printf("[STORY PEER FETCH ERROR] chatID=%d err=%v", chatID, err)
+		return nil, fmt.Errorf("StoriesGetPeerStories error: %w", err)
+	}
+
+	if res == nil || len(res.Stories.Stories) == 0 {
+		return nil, errors.New("no active stories found")
+	}
+
+	var ids []int
+	for _, item := range res.Stories.Stories {
+		if story, ok := item.(*tg.StoryItem); ok {
+			ids = append(ids, story.ID)
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil, errors.New("no active stories found")
+	}
+
+	return ids, nil
+}
+
+func (e *Engine) fetchStory(ctx context.Context, chatID int64, storyID int) (*tg.StoryItem, error) {
+	raw := e.clientMgr.RawClient()
+	if raw == nil {
+		return nil, errors.New("client not connected")
+	}
+
+	peer, err := e.getInputPeer(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &tg.StoriesGetStoriesByIDRequest{
+		Peer: peer,
+		ID:   []int{storyID},
+	}
+
+	res, err := raw.StoriesGetStoriesByID(ctx, req)
+	if err != nil {
+		log.Printf("[STORY FETCH ERROR] chatID=%d storyID=%d err=%v", chatID, storyID, err)
+		return nil, fmt.Errorf("StoriesGetStoriesByID error: %w", err)
+	}
+
+	if res == nil || len(res.Stories) == 0 {
+		return nil, errMissingMessage
+	}
+
+	for _, item := range res.Stories {
+		if story, ok := item.(*tg.StoryItem); ok {
+			return story, nil
+		}
+	}
+
+	return nil, errMissingMessage
+}
+
+func (e *Engine) fetchMessageOrStory(ctx context.Context, chatID int64, id int, isStory bool) (*tg.Message, error) {
+	if isStory {
+		story, err := e.fetchStory(ctx, chatID, id)
+		if err != nil {
+			return nil, err
+		}
+		if story == nil {
+			return nil, errMissingMessage
+		}
+		return &tg.Message{
+			ID:      story.ID,
+			Message: story.Caption,
+			Media:   story.Media,
+		}, nil
+	}
+	return e.fetchMessage(ctx, chatID, id)
 }
 
 func (e *Engine) fetchMessage(ctx context.Context, chatID int64, msgID int) (*tg.Message, error) {

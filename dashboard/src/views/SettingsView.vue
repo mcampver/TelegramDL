@@ -111,9 +111,12 @@ const setRemoteAccess = async (enabled) => {
       body: JSON.stringify({ remote_enabled: enabled })
     })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.detail || data.error || t('common.serverError'))
+    if (!response.ok)
+      throw new Error(data.detail || data.error || t('common.serverError'))
     remoteAccessEnabled.value = enabled
-    remoteAccessNotice.value = t('settings.remoteRestartNotice', { host: data.host })
+    remoteAccessNotice.value = t('settings.remoteRestartNotice', {
+      host: data.host
+    })
   } catch (err) {
     remoteAccessNotice.value = err.message
   } finally {
@@ -1089,6 +1092,43 @@ const sendTestNotification = async () => {
                     <span>/s</span>
                   </div>
                   <small>{{ t('settings.speedHint') }}</small>
+                </div>
+
+                <div class="speed-setting">
+                  <label class="setting-label compact">
+                    {{ t('settings.minFreeSpace') }}
+                  </label>
+                  <div class="speed-row">
+                    <input
+                      :value="props.settings.min_free_space.value"
+                      type="number"
+                      min="0"
+                      step="1"
+                      @input="
+                        patch({
+                          min_free_space: {
+                            ...props.settings.min_free_space,
+                            value: Number($event.target.value)
+                          }
+                        })
+                      "
+                    />
+                    <select
+                      :value="props.settings.min_free_space.unit"
+                      @change="
+                        patch({
+                          min_free_space: {
+                            ...props.settings.min_free_space,
+                            unit: $event.target.value
+                          }
+                        })
+                      "
+                    >
+                      <option>MB</option>
+                      <option>GB</option>
+                    </select>
+                  </div>
+                  <small>{{ t('settings.minFreeSpaceHint') }}</small>
                 </div>
 
                 <FolderPicker

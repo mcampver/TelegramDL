@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	AppVersion = "2.7.7"
+	AppVersion = "2.7.8"
 	GithubRepo = "infinityxgame/tgdown"
 
 	// DefaultBindHost es la dirección en la que escucha el panel cuando el
@@ -72,6 +72,20 @@ var SpeedMultipliers = map[string]float64{
 type SpeedLimit struct {
 	Value float64 `json:"value"`
 	Unit  string  `json:"unit"`
+}
+
+// Bytes convierte el valor y la unidad a bytes. Un valor no positivo o una
+// unidad desconocida se traducen a 0, que en los ajustes que usan este tipo
+// significa «sin límite» o «sin reserva».
+func (s SpeedLimit) Bytes() int64 {
+	if s.Value <= 0 {
+		return 0
+	}
+	mult, ok := SpeedMultipliers[s.Unit]
+	if !ok {
+		return 0
+	}
+	return int64(s.Value * mult)
 }
 
 // GeneralTopicID es el número que Telegram reserva para el tema «General» de
@@ -211,13 +225,17 @@ type Config struct {
 	// SoundNotification controla si suena un sonido al terminar una descarga.
 	// A diferencia de ShutdownWhenDone, esta configuración sí se persiste y
 	// por defecto está activada.
-	SoundNotification bool           `json:"sound_notification"`
-	ColorID           *int           `json:"color_id"`
-	LoaderColorID     *int           `json:"loader_color_id"`
-	SpeedLimit        SpeedLimit     `json:"speed_limit"`
-	ListenerEnabled   bool           `json:"listener_enabled"`
-	ListenerChats     []ListenerChat `json:"listener_chats"`
-	ListenerChatIDs   []int64        `json:"listener_chat_ids"`
+	SoundNotification bool       `json:"sound_notification"`
+	ColorID           *int       `json:"color_id"`
+	LoaderColorID     *int       `json:"loader_color_id"`
+	SpeedLimit        SpeedLimit `json:"speed_limit"`
+	// MinFreeSpace es el espacio mínimo que debe quedar libre en el disco de
+	// descargas. Al llegar a esa reserva, las descargas en curso se pausan en
+	// lugar de seguir llenando el disco. Valor 0 desactiva la reserva.
+	MinFreeSpace    SpeedLimit     `json:"min_free_space"`
+	ListenerEnabled bool           `json:"listener_enabled"`
+	ListenerChats   []ListenerChat `json:"listener_chats"`
+	ListenerChatIDs []int64        `json:"listener_chat_ids"`
 	// Language es el idioma del panel ("es" o "en"). Vacío significa que el
 	// usuario todavía no ha elegido ninguno: el panel detecta entonces el
 	// idioma del sistema la primera vez y guarda aquí el resultado.
@@ -237,6 +255,10 @@ type Config struct {
 	BotNotifications bool `json:"bot_notifications"`
 	// BotFileNamingMode define el modo de renombrado para archivos enviados al bot ("auto" o "manual").
 	BotFileNamingMode string `json:"bot_file_naming_mode"`
+	// YouTubeCookiesBrowser es el navegador del que yt-dlp lee las cookies
+	// de YouTube cuando YouTube pide demostrar que no eres un bot. Vacío: sin
+	// cookies. Solo admite los valores de YouTubeCookieBrowsers.
+	YouTubeCookiesBrowser string `json:"youtube_cookies_browser"`
 	// Configuración de Proxy (socks5, mtproto, http)
 	ProxyEnabled  bool   `json:"proxy_enabled"`
 	ProxyType     string `json:"proxy_type"`
@@ -559,6 +581,10 @@ func DefaultConfig() Config {
 			Value: 0,
 			Unit:  "MB",
 		},
+		MinFreeSpace: SpeedLimit{
+			Value: 0,
+			Unit:  "GB",
+		},
 		ListenerEnabled:   true,
 		ListenerChats:     []ListenerChat{},
 		ListenerChatIDs:   []int64{},
@@ -665,6 +691,25 @@ func GetServerHost() string {
 	return DefaultBindHost
 }
 
+// YouTubeCookieBrowsers son los navegadores que se pueden elegir para las
+// cookies de YouTube. Es una lista cerrada: el valor acaba en la línea de
+// comandos de yt-dlp y los ajustes también se cambian por la API remota.
+var YouTubeCookieBrowsers = []string{"firefox", "chrome", "edge", "brave", "chromium", "opera", "vivaldi"}
+
+// ValidYouTubeCookiesBrowser informa si el valor es vacío (sin cookies) o uno
+// de YouTubeCookieBrowsers.
+func ValidYouTubeCookiesBrowser(b string) bool {
+	if b == "" {
+		return true
+	}
+	for _, v := range YouTubeCookieBrowsers {
+		if v == b {
+			return true
+		}
+	}
+	return false
+}
+
 func NormalizeConfig(raw Config) Config {
 	if raw.MaxConcurrentDownloads < 1 {
 		raw.MaxConcurrentDownloads = 1
@@ -690,6 +735,14 @@ func NormalizeConfig(raw Config) Config {
 		raw.SpeedLimit.Value = 0
 	}
 
+	raw.MinFreeSpace.Unit = strings.ToUpper(strings.TrimSpace(raw.MinFreeSpace.Unit))
+	if _, ok := SpeedMultipliers[raw.MinFreeSpace.Unit]; !ok {
+		raw.MinFreeSpace.Unit = "GB"
+	}
+	if raw.MinFreeSpace.Value < 0 {
+		raw.MinFreeSpace.Value = 0
+	}
+
 	// Normalizar campos de notificaciones
 	raw.NotificationBotToken = strings.TrimSpace(raw.NotificationBotToken)
 	if raw.NotificationTopicID != nil && *raw.NotificationTopicID <= 0 {
@@ -699,6 +752,10 @@ func NormalizeConfig(raw Config) Config {
 	raw.BotFileNamingMode = strings.ToLower(strings.TrimSpace(raw.BotFileNamingMode))
 	if raw.BotFileNamingMode != "manual" && raw.BotFileNamingMode != "auto" {
 		raw.BotFileNamingMode = "auto"
+	}
+	raw.YouTubeCookiesBrowser = strings.ToLower(strings.TrimSpace(raw.YouTubeCookiesBrowser))
+	if !ValidYouTubeCookiesBrowser(raw.YouTubeCookiesBrowser) {
+		raw.YouTubeCookiesBrowser = ""
 	}
 
 	// Dos entradas con el mismo grupo y el mismo tema son la misma cosa: la

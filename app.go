@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"tgdown/pkg/config"
+	"tgdown/pkg/directdl"
 	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/listener"
@@ -24,6 +25,7 @@ import (
 	"tgdown/pkg/storage"
 	"tgdown/pkg/telegram"
 	"tgdown/pkg/updater"
+	"tgdown/pkg/youtube"
 )
 
 //go:embed build/appicon.png
@@ -40,6 +42,7 @@ type App struct {
 	listener   *listener.ListenerEngine
 	updater    *updater.AppUpdater
 	server     *server.Server
+	youtube    *youtube.Service
 	// config es la copia que consume la bandeja del sistema (MinimizeToTray).
 	// El diálogo de carpetas NO la usa: pregunta al servidor con GetConfig()
 	// para no quedarse congelado en el valor de arranque (SEC-40).
@@ -50,6 +53,7 @@ type App struct {
 	tray               trayState
 	lastTrayNotifyTime time.Time
 	shutdownOnce       sync.Once
+	iconPath           string
 }
 
 func NewApp(assets fs.FS) (*App, error) {
@@ -129,6 +133,20 @@ func NewApp(assets fs.FS) (*App, error) {
 		}
 	})
 	app.server = srv
+
+	// YouTube: el servicio ejecuta sus tareas dentro del mismo motor de
+	// descargas (cola, pausa, persistencia) y la API REST lo expone al panel.
+	yt := youtube.New(filepath.Join(config.DataDir, "bin"), filepath.Join(config.DataDir, "youtube-cache"), st, eng,
+		func() string { return srv.GetConfig().YouTubeCookiesBrowser })
+	eng.RegisterExternalExecutor(youtube.Source, yt)
+	srv.SetYouTube(yt)
+	app.youtube = yt
+
+	// Enlaces directos http(s) (p. ej. los que generan las webs de descarga
+	// de YouTube): mismo motor, cola y reintentos.
+	direct := directdl.New(st, eng)
+	eng.RegisterExternalExecutor(directdl.Source, direct)
+	srv.SetDirect(direct)
 
 	cm.SetOnProxyFailed(func(err error) {
 		srv.DisableProxyInConfig(err)
@@ -439,12 +457,38 @@ func (a *App) getAppIconPngPath() string {
 	if len(appIconPng) == 0 {
 		return ""
 	}
-	iconPath := filepath.Join(os.TempDir(), "tgdown_appicon.png")
-	if _, err := os.Stat(iconPath); os.IsNotExist(err) {
-		if err := os.WriteFile(iconPath, appIconPng, 0644); err != nil {
-			return ""
+	a.mu.Lock()
+	if a.iconPath != "" {
+		if _, err := os.Stat(a.iconPath); err == nil {
+			p := a.iconPath
+			a.mu.Unlock()
+			return p
 		}
 	}
+	a.mu.Unlock()
+
+	config.InitPaths()
+	dir := config.DataDir
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return ""
+	}
+
+	iconPath := filepath.Join(dir, "tgdown_appicon.png")
+	if _, err := os.Stat(iconPath); os.IsNotExist(err) {
+		if err := os.WriteFile(iconPath, appIconPng, 0600); err != nil {
+			return ""
+		}
+	} else {
+		_ = os.Chmod(iconPath, 0600)
+	}
+
+	a.mu.Lock()
+	a.iconPath = iconPath
+	a.mu.Unlock()
+
 	return iconPath
 }
 

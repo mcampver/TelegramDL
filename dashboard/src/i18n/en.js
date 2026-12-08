@@ -29,6 +29,7 @@ export default {
     logs: 'Logs',
     settings: 'Settings',
     jly: 'JLY',
+    youtube: 'YouTube',
     openMenu: 'Open menu'
   },
 
@@ -88,12 +89,14 @@ export default {
     heroKicker: 'NEW TASK',
     heroTitle: 'Download Telegram content',
     heroText:
-      'Paste one or multiple links (separated by space or Enter) or a range to get started.',
+      'Paste one or multiple message or story links (e.g. https://t.me/user/s/12), a range, or a direct link to a file (https://…/video.mp4) to get started.',
+    inputPlaceholder:
+      'https://t.me/c/..., https://t.me/user/s/12 or a direct link',
     inputAria: 'Telegram link',
     start: 'Start download',
     adding: 'Adding…',
     rangeHint:
-      'For message ranges (e.g.: .../100-250), the maximum allowed is 500 messages per task.',
+      'For message or story ranges (e.g.: .../100-250 or .../s/1-10), the maximum allowed is 500 per task.',
     statActive: 'ACTIVE',
     statActiveSub: 'of {n} allowed',
     statQueued: 'QUEUED',
@@ -108,6 +111,9 @@ export default {
     resumeAll: 'Resume all',
     cancelAll: 'Cancel all',
     diskLabel: 'Total/Free: ({total} / {free})',
+    diskReserveTitle: 'Free space below the minimum',
+    diskReserveText:
+      'Downloads were paused because free disk space reached the minimum reserve configured in Settings ({reserve}). Free up space on the disk and press Resume on the paused downloads to continue.',
     tasksPill: '{n} tasks',
     emptyTitle: 'No active downloads',
     emptySub: 'New tasks will appear here.',
@@ -302,6 +308,10 @@ export default {
     clearModalText:
       'The on-screen entries will be removed. The log file on disk is kept.',
     clearModalConfirm: 'Clear',
+    exportModalTitle: 'Export activity log',
+    exportModalText:
+      'The exported file contains system activity history. Personal folder paths and access tokens are automatically redacted for privacy.',
+    exportModalConfirm: 'Download log',
     levelTagError: 'ERROR',
     levelTagWarn: 'WARN',
     levelTagSuccess: 'OK',
@@ -385,13 +395,16 @@ export default {
     saving: 'Saving…',
     autosaved: 'Auto-saved',
     downloadsTitle: 'Download settings',
-    downloadsSub: 'Concurrent, parts, speed limit and folder',
+    downloadsSub: 'Concurrent, parts, speed, reserved space and folder',
     concurrent: 'Concurrent downloads',
     chunks: 'Simultaneous parts',
     chunksSub: 'Speeds up each file using several blocks.',
     workers: 'Workers per file',
     speedLimit: 'Global speed limit',
     speedHint: 'Use 0 to remove the limit.',
+    minFreeSpace: 'Minimum free disk space',
+    minFreeSpaceHint:
+      'When free space drops to this value, downloads are paused so the disk does not fill up. Use 0 to disable it.',
     organizeByChat: 'Folder per chat (listener)',
     organizeByChatSub:
       "Whatever comes from a watched chat goes into a subfolder with its name; if the name can't be written to disk, its ID is used.",
@@ -417,7 +430,8 @@ export default {
       'The first time, your system language is detected automatically. Your choice is saved and also applies to the activity log.',
     remoteTitle: 'Remote access',
     remoteAccessToggle: 'Allow access from the network',
-    remoteAccessToggleDesc: 'On: listen on all network interfaces (0.0.0.0). Off: this computer only (127.0.0.1).',
+    remoteAccessToggleDesc:
+      'On: listen on all network interfaces (0.0.0.0). Off: this computer only (127.0.0.1).',
     remoteRestartNotice: 'Saved. Restart TelegramDL to apply {host}.',
 
     remoteSub: 'Token to control TelegramDL from another device',
@@ -591,12 +605,16 @@ export default {
     apiHashPlaceholder: 'Example: 0123456789abcdef0123456789abcdef',
     saveContinue: 'Save and Continue',
     connectingTitle: 'Connecting to Telegram…',
-    connectingText: 'Your API credentials have been saved. Waiting for Telegram to finish connecting before continuing.',
+    connectingText:
+      'Your API credentials have been saved. Waiting for Telegram to finish connecting before continuing.',
     connectFailedTitle: 'Credentials saved, connection not ready',
-    connectFailedText: 'The credentials are saved. Retry the connection check or edit them if needed.',
+    connectFailedText:
+      'The credentials are saved. Retry the connection check or edit them if needed.',
     connectRetry: 'Retry connection',
-    connectTimeout: 'Telegram did not finish connecting in time. Your credentials were saved; retry without entering them again.',
-    connectFailed: 'Could not check Telegram connection. Your credentials were saved; retry the connection.',
+    connectTimeout:
+      'Telegram did not finish connecting in time. Your credentials were saved; retry without entering them again.',
+    connectFailed:
+      'Could not check Telegram connection. Your credentials were saved; retry the connection.',
     connectErrorDetails: 'Telegram connection reports: {error}',
     editCredentials: 'Edit credentials',
     phoneTitle: 'Phone Number',
@@ -700,6 +718,70 @@ export default {
     downloadItemError: 'Error downloading {id}:',
     updateNameError: 'Error updating name for {id}:',
     audioBlocked: 'Audio blocked by browser:'
+  },
+
+  youtube: {
+    kicker: 'YouTube',
+    limitedHint:
+      'YouTube only offers 360p on this connection: it withheld the higher qualities (separate video and audio). This usually happens with the VPN on while signed in. Try without the VPN and with "No cookies", then press "Show qualities" again.',
+    warningsTitle: 'yt-dlp warnings',
+    activityTitle: 'yt-dlp activity',
+    activityPick: 'Download to show',
+    activityEmpty:
+      'Once there are YouTube downloads, you will see here what yt-dlp says for each one.',
+    activityRunning: '● yt-dlp running',
+    activityStopped: 'Stopped',
+    activityFile: 'Full log: {path}',
+    activityNoLines:
+      'No output yet: the task is waiting for its turn in the queue.',
+    cookiesLabel: 'YouTube cookies from',
+    cookiesNone: 'No cookies',
+    cookiesHint:
+      'If YouTube asks to confirm you are not a bot, pick the browser where you are signed in to YouTube. Firefox is the most reliable on Windows; Chrome or Edge may need to be fully closed.',
+    title: 'Download YouTube videos',
+    text: 'Paste a link, pick a quality and, for big videos, split them into parts that download, pause and retry on their own.',
+    inputPlaceholder: 'https://www.youtube.com/watch?v=…',
+    inputAria: 'YouTube link',
+    probe: 'Show qualities',
+    probing: 'Reading the video…',
+    toolsTitle: 'Tools',
+    ytdlp: 'yt-dlp',
+    ffmpeg: 'ffmpeg',
+    jsRuntime: 'JavaScript runtime',
+    notFound: 'Not found',
+    found: 'Found',
+    managed: 'managed by the app',
+    install: 'Install yt-dlp',
+    update: 'Update yt-dlp',
+    installing: 'Downloading yt-dlp…',
+    installed: 'yt-dlp {version} ready',
+    ffmpegHint:
+      'Without ffmpeg you can only get the qualities that already bundle video and audio, and you cannot split into parts. Install it with: winget install ffmpeg',
+    jsHint:
+      'YouTube requires solving a JavaScript challenge: without deno, node or bun, yt-dlp will see fewer qualities.',
+    by: 'by {name}',
+    duration: 'Duration: {d}',
+    qualityTitle: 'Quality',
+    audioOnly: 'Audio only',
+    hdr: 'HDR',
+    needsFFmpeg: 'Needs ffmpeg',
+    noMerge: 'No ffmpeg',
+    approx: '≈ {size}',
+    unknownSize: 'unknown size',
+    splitLabel: 'Split into parts',
+    splitHint:
+      'Each part is a file you can play on its own and a separate download in the queue: if one fails or you pause it, the others keep going. Cuts land on keyframes, so two parts may overlap by a second.',
+    partSize: 'Size of each part',
+    partsSummary: '{n} parts of ~{size} and {duration} each',
+    onePart: 'That size gives a single part: it will download whole.',
+    partTooSmall: 'At least {min} MB per part.',
+    destination: 'Saved to {path}',
+    download: 'Download',
+    adding: 'Adding…',
+    queued: '"{title}" added to the queue',
+    queuedParts: '"{title}" added to the queue in {n} parts',
+    seeDownloads: 'Follow the progress in Downloads.',
+    notInstalled: 'Install yt-dlp to get started.'
   },
 
   tray: {

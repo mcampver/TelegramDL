@@ -54,6 +54,14 @@ type DownloadItem struct {
 	ETA string `json:"eta"`
 }
 
+// IsStory informa si la descarga corresponde a una historia de Telegram.
+func (item *DownloadItem) IsStory() bool {
+	if item == nil {
+		return false
+	}
+	return item.Source == "story" || strings.HasPrefix(item.Source, "story") || strings.HasPrefix(strings.ToLower(item.FileName), "historia_")
+}
+
 type Storage struct {
 	dbPath string
 	db     *sql.DB
@@ -201,6 +209,15 @@ func (s *Storage) initSchema() error {
 		proxy_username TEXT NOT NULL DEFAULT '',
 		proxy_password TEXT NOT NULL DEFAULT '',
 		proxy_secret TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL DEFAULT 0
+	);
+
+	-- Parámetros de las descargas que no salen de Telegram (YouTube): el
+	-- servicio que las ejecuta guarda aquí su JSON. Ver external_tasks.go.
+	CREATE TABLE IF NOT EXISTS external_tasks (
+		download_id TEXT PRIMARY KEY,
+		source TEXT NOT NULL DEFAULT '',
+		payload TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL DEFAULT 0
 	);
 	`
@@ -376,40 +393,6 @@ func (s *Storage) GetCredentials() (string, string, error) {
 	}
 	if err := s.db.QueryRow("SELECT value FROM app_config WHERE key = 'api_hash' OR key = 'tgdl_api_hash' ORDER BY key ASC LIMIT 1").Scan(&apiHash); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.Printf("[STORAGE] failed to read api_hash credential: %v", err)
-	}
-
-	if apiID == "" || apiHash == "" {
-		// Ya no hay respaldo en ningún .env: lo que hubiera en el archivo se
-		// vuelca a app_config una sola vez, al arrancar, desde
-		// MigrateLegacyEnv. Lo que queda aquí es el rescate del api_id para
-		// quien venga de la versión en Python.
-		if apiID == "" {
-			sessionFiles := []string{
-				filepath.Join(config.DataDir, "downloader_session.session"),
-				filepath.Join(config.BaseDir, "downloader_session.session"),
-			}
-			for _, sf := range sessionFiles {
-				if _, err := os.Stat(sf); err == nil {
-					db, err := sql.Open("sqlite", sf)
-					if err == nil {
-						var id int
-						if err := db.QueryRow("SELECT api_id FROM sessions LIMIT 1").Scan(&id); err == nil && id != 0 {
-							apiID = strconv.Itoa(id)
-						}
-						db.Close()
-					}
-					if apiID != "" {
-						break
-					}
-				}
-			}
-		}
-
-		if apiID != "" && apiHash != "" {
-			go func(id, hash string) {
-				_ = s.SaveCredentials(id, hash)
-			}(apiID, apiHash)
-		}
 	}
 
 	return apiID, apiHash, nil
@@ -601,6 +584,10 @@ func (s *Storage) LoadConfig(defaults config.Config, legacyPath string) (config.
 						_ = s.setConfigKey("speed_value", fmt.Sprintf("%v", sp["value"]))
 						_ = s.setConfigKey("speed_unit", fmt.Sprintf("%v", sp["unit"]))
 					}
+					if mf, ok := raw["min_free_space"].(map[string]any); ok {
+						_ = s.setConfigKey("min_free_value", fmt.Sprintf("%v", mf["value"]))
+						_ = s.setConfigKey("min_free_unit", fmt.Sprintf("%v", mf["unit"]))
+					}
 					// Releer
 					if r2, err := s.db.Query("SELECT key, value FROM app_config"); err == nil {
 						for r2.Next() {
@@ -670,6 +657,14 @@ func (s *Storage) LoadConfig(defaults config.Config, legacyPath string) (config.
 	if val, ok := kv["speed_unit"]; ok && val != "" {
 		cfg.SpeedLimit.Unit = val
 	}
+	if val, ok := kv["min_free_value"]; ok {
+		if f, err := strconv.ParseFloat(val, 64); err == nil {
+			cfg.MinFreeSpace.Value = f
+		}
+	}
+	if val, ok := kv["min_free_unit"]; ok && val != "" {
+		cfg.MinFreeSpace.Unit = val
+	}
 	if val, ok := kv["language"]; ok && val != "" {
 		cfg.Language, _ = i18n.LangFromString(val)
 	}
@@ -700,6 +695,9 @@ func (s *Storage) LoadConfig(defaults config.Config, legacyPath string) (config.
 	}
 	if val, ok := kv["bot_file_naming_mode"]; ok && val != "" {
 		cfg.BotFileNamingMode = val
+	}
+	if val, ok := kv["youtube_cookies_browser"]; ok {
+		cfg.YouTubeCookiesBrowser = val
 	}
 	if val, ok := kv["proxy_enabled"]; ok {
 		cfg.ProxyEnabled = val == "1" || val == "true"
@@ -840,12 +838,15 @@ func (s *Storage) SaveConfig(cfg config.Config) error {
 		"close_when_done":          strconv.FormatBool(cfg.CloseWhenDone),
 		"speed_value":              fmt.Sprintf("%f", cfg.SpeedLimit.Value),
 		"speed_unit":               cfg.SpeedLimit.Unit,
+		"min_free_value":           fmt.Sprintf("%f", cfg.MinFreeSpace.Value),
+		"min_free_unit":            cfg.MinFreeSpace.Unit,
 		"language":                 cfg.Language.String(),
 		"notification_bot_enabled": strconv.FormatBool(cfg.NotificationBotEnabled),
 		"notification_bot_token":   cfg.NotificationBotToken,
 		"notification_chat_id":     strconv.FormatInt(cfg.NotificationChatID, 10),
 		"bot_notifications":        strconv.FormatBool(cfg.BotNotifications),
 		"bot_file_naming_mode":     cfg.BotFileNamingMode,
+		"youtube_cookies_browser":  cfg.YouTubeCookiesBrowser,
 		"proxy_enabled":            strconv.FormatBool(cfg.ProxyEnabled),
 		"proxy_type":               cfg.ProxyType,
 		"proxy_host":               cfg.ProxyHost,
@@ -1097,6 +1098,10 @@ func (s *Storage) DeleteDownload(id string) error {
 	defer s.mu.Unlock()
 
 	_, err := s.db.Exec("DELETE FROM downloads WHERE id=?", id)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("DELETE FROM external_tasks WHERE download_id=?", id)
 	return err
 }
 
@@ -1231,6 +1236,9 @@ func (s *Storage) deleteFinishedAndOrphanChunks() (int64, error) {
 	// Esto soluciona casos donde las descargas se borraron pero los chunks quedaron atrás.
 	if _, err := s.db.Exec("DELETE FROM download_chunks WHERE download_id NOT IN (SELECT id FROM downloads)"); err != nil {
 		return 0, fmt.Errorf("error al borrar chunks huérfanos: %w", err)
+	}
+	if err := s.deleteOrphanExternalTasksLocked(); err != nil {
+		return 0, err
 	}
 
 	return rows, nil

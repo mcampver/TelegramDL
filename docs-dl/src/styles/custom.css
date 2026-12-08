@@ -16,6 +16,15 @@
   --sl-color-bg: #f4eef6;
   --sl-color-bg-nav: #ece2ee;
   --tgdl-gradient: linear-gradient(120deg, #ffb7c5 0%, #f48fb1 52%, #a0e7e5 100%);
+  /* Darker pink for accent text on light backgrounds */
+  --tgdl-accent-text: #a62f5d;
+}
+
+/* El acento oscuro de Starlight solo se fuerza en modo claro para mejorar el
+   contraste. Si se declara en :root sin tema, también pisa el modo oscuro y
+   convierte el botón principal del hero en rosa (debe ser una superficie clara). */
+:root[data-theme='light'] {
+  --sl-color-text-accent: #a62f5d;
 }
 
 :root[data-theme='dark'] {
@@ -34,6 +43,7 @@
   --sl-color-bg: #160f2d;
   --sl-color-bg-nav: #0d0a1e;
   --tgdl-gradient: linear-gradient(135deg, #5b45b0 0%, #c0518c 52%, #f0803c 100%);
+  --tgdl-accent-text: var(--sl-color-accent);
 }
 
 /* Header Base Styling */
@@ -309,10 +319,28 @@ footer.sl-flex,
     display: inline-flex !important;
 }
 
-.hero .action.primary {
-  background-image: var(--tgdl-gradient) !important;
-  border: none !important;
+/* El CTA principal del hero hereda --sl-color-text-accent de Starlight. En modo
+   oscuro conserva la superficie clara por defecto (texto negro). */
+.hero .actions .primary {
   font-weight: 600 !important;
+}
+
+/* En claro vuelve al rosa suave de la marca, con texto oscuro legible. */
+[data-theme='light'] .hero .actions .primary {
+  background: var(--sl-color-accent) !important;
+  border-color: var(--sl-color-accent) !important;
+  color: #000000 !important;
+}
+
+[data-theme='light'] .hero .actions .primary:hover {
+  background: var(--sl-color-accent-high) !important;
+  border-color: var(--sl-color-accent-high) !important;
+  color: #000000 !important;
+}
+
+[data-theme='light'] .hero .actions .primary :is(span, svg) {
+  color: #000000 !important;
+  fill: #000000 !important;
 }
 
 /* Bypass Starlight CSS layer and specific compound classes */
@@ -362,12 +390,12 @@ footer.sl-flex,
   z-index: 1;
 }
 
-/* Center, move up and remove hairline dividing border on splash pages */
-[data-template='splash'] .main-pane {
+/* Download page: center the title and strip splash-panel borders */
+body:has(.download-page-container) .main-pane {
   padding-top: 0 !important;
 }
 
-[data-template='splash'] .content-panel {
+body:has(.download-page-container) .content-panel {
   border: none !important;
   border-top: none !important;
   border-bottom: none !important;
@@ -377,44 +405,35 @@ footer.sl-flex,
   margin-bottom: 0 !important;
 }
 
-[data-template='splash'] .content-panel + .content-panel {
+body:has(.download-page-container) .content-panel + .content-panel {
   border-top: none !important;
   margin-top: 0 !important;
   padding-top: 0 !important;
 }
 
-[data-template='splash'] .sl-container {
+body:has(.download-page-container) .content-panel:first-of-type .sl-container {
   max-width: 100% !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
   text-align: center !important;
 }
 
-[data-template='splash'] h1#_top,
-[data-template='splash'] h1 {
+body:has(.download-page-container) h1#_top {
   text-align: center !important;
+  width: 100% !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  justify-content: center !important;
-  align-self: center !important;
-  width: 100% !important;
+  margin-top: 0 !important;
+  margin-bottom: 1rem !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
   border: none !important;
   border-bottom: none !important;
   border-top: none !important;
-  padding-bottom: 0 !important;
-  padding-top: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0.2rem !important;
-  font-size: 2.3rem !important;
   box-shadow: none !important;
 }
 
-[data-template='splash'] h1#_top::after,
-[data-template='splash'] h1::after,
-[data-template='splash'] .content-panel::after,
-[data-template='splash'] .content-panel::before {
+body:has(.download-page-container) h1#_top::after,
+body:has(.download-page-container) .content-panel::after,
+body:has(.download-page-container) .content-panel::before {
   display: none !important;
   content: none !important;
   border: none !important;
@@ -440,15 +459,209 @@ footer.sl-flex,
 
 .download-grid {
   display: grid !important;
-  grid-template-columns: repeat(3, 1fr) !important;
-  gap: 1.2rem !important;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+  gap: 1.1rem !important;
   align-items: stretch !important;
   margin-top: 0.3rem !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .download-grid {
     grid-template-columns: 1fr !important;
+  }
+}
+
+/* Download page: detected OS recommendation */
+.download-detected {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.6rem !important;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 16px;
+  background-color: var(--sl-color-bg-nav);
+}
+
+.detected-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--sl-color-gray-6);
+  border: 1px solid var(--sl-color-gray-5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sl-color-white);
+}
+
+.detected-icon svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+[data-theme='light'] .detected-icon {
+  color: #4a3e4e;
+}
+
+.detected-copy {
+  min-width: 0;
+}
+
+.detected-kicker {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tgdl-accent-text);
+}
+
+.detected-line {
+  margin: 0.2rem 0 0 !important;
+  font-size: 0.98rem;
+  line-height: 1.3;
+  color: var(--sl-color-white);
+}
+
+.detected-line strong {
+  color: var(--sl-color-white);
+}
+
+.detected-detail {
+  margin: 0.15rem 0 0 !important;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--sl-color-gray-2);
+}
+
+.download-btn-detected {
+  width: auto !important;
+  padding: 0.6rem 1.1rem !important;
+  font-size: 0.85rem !important;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .download-detected {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .download-btn-detected {
+    grid-column: 1 / -1;
+    width: 100% !important;
+  }
+}
+
+/* Download page: secondary platforms toggle */
+.download-all {
+  margin-top: 1.1rem !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  overflow: visible;
+}
+
+.download-all > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sl-color-gray-2);
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.download-all > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Starlight añade su propio indicador y desplazamiento a los summary de markdown. */
+.sl-markdown-content .download-all > summary {
+  margin: 0 auto !important;
+}
+
+.sl-markdown-content .download-all > summary::before {
+  content: none !important;
+  display: none !important;
+}
+
+.download-all > summary:hover {
+  color: var(--sl-color-white);
+  border-color: var(--sl-color-accent);
+  background-color: var(--sl-color-accent-low);
+}
+
+.download-all > summary::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.download-all[open] > summary {
+  color: var(--sl-color-white);
+  border-color: var(--sl-color-accent);
+}
+
+.download-all[open] > summary::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.download-all .download-label-more,
+.download-all[open] .download-label-less {
+  display: inline;
+}
+
+.download-all .download-label-less,
+.download-all[open] .download-label-more {
+  display: none;
+}
+
+.download-all .download-grid {
+  margin-top: 1.2rem !important;
+  padding: 0;
+}
+
+/* Despliegue tipo acordeón: la altura del contenido crece desde cero. */
+.download-all {
+  interpolate-size: allow-keywords;
+}
+
+.download-all::details-content {
+  block-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    block-size 0.3s ease,
+    opacity 0.18s ease,
+    content-visibility 0.3s allow-discrete;
+}
+
+.download-all[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-all::details-content {
+    transition: none;
   }
 }
 
@@ -474,6 +687,11 @@ footer.sl-flex,
   box-shadow: 0 10px 24px -10px var(--sl-color-accent-low);
 }
 
+.download-card--current {
+  border-color: var(--sl-color-accent) !important;
+  box-shadow: 0 10px 24px -14px var(--sl-color-accent);
+}
+
 .download-card .os-icon-wrapper {
   width: 44px;
   height: 44px;
@@ -488,16 +706,16 @@ footer.sl-flex,
 }
 
 .download-card:hover .os-icon-wrapper {
-  transform: scale(1.06);
-  border-color: var(--sl-color-accent);
+  transform: scale(1.04);
 }
 
 .download-card .os-icon-wrapper svg {
   width: 24px;
   height: 24px;
   color: var(--sl-color-white);
-  fill: none !important;
-  stroke: currentColor !important;
+  fill: currentColor !important;
+  stroke: none !important;
+  display: block;
 }
 
 [data-theme='light'] .download-card .os-icon-wrapper svg {
@@ -519,7 +737,7 @@ footer.sl-flex,
   padding: 0.1rem 0.5rem;
   border-radius: 10px;
   background: rgba(244, 143, 177, 0.15);
-  color: var(--sl-color-accent);
+  color: var(--tgdl-accent-text);
   margin-bottom: 0.4rem;
 }
 
@@ -564,11 +782,236 @@ footer.sl-flex,
   color: #000000 !important;
 }
 
+.download-btn p {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.2;
+  font-size: inherit;
+  color: inherit;
+}
+
 .download-btn svg {
   width: 15px;
   height: 15px;
+  flex-shrink: 0;
+  display: block;
   fill: none !important;
   stroke: currentColor !important;
+}
+
+/* Download page: extra guidance sections */
+.download-steps {
+  margin-top: 1.25rem !important;
+  padding: 1rem 1.2rem 1.1rem;
+  background-color: var(--sl-color-bg-nav);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 14px;
+}
+
+.download-steps h2,
+.download-info-card h2 {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  font-size: 0.92rem !important;
+  letter-spacing: 0.01em;
+  color: var(--sl-color-white) !important;
+  text-align: center;
+}
+
+.download-steps-intro {
+  margin: 0.25rem 0 0.9rem !important;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--sl-color-gray-2);
+  text-align: center;
+}
+
+.download-steps-list {
+  list-style: none !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 0.9rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.download-steps-list li {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0 !important;
+  padding: 0 0 0 0.9rem !important;
+  border-inline-start: 1px solid var(--sl-color-gray-5);
+}
+
+.download-steps-list li:first-child {
+  border-inline-start: none;
+  padding-inline-start: 0 !important;
+}
+
+.step-number {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 8px;
+  background: rgba(244, 143, 177, 0.15);
+  color: var(--tgdl-accent-text);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.step-text strong {
+  font-size: 0.84rem;
+  color: var(--sl-color-white);
+}
+
+.step-text span {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--sl-color-gray-2);
+}
+
+.download-info-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  align-items: stretch !important;
+  gap: 1rem !important;
+  margin-top: 1rem !important;
+}
+
+.download-info-card {
+  margin: 0 !important;
+  padding: 0.9rem 1.1rem;
+  background-color: var(--sl-color-bg-nav);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 14px;
+}
+
+.download-info-card h2 {
+  text-align: left;
+  margin-bottom: 0.55rem !important;
+}
+
+.download-info-card ul {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.download-info-card li {
+  position: relative;
+  margin: 0 !important;
+  padding-left: 1rem !important;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--sl-color-gray-2);
+}
+
+.download-info-card li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tgdl-accent-text);
+}
+
+.download-info-card code {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.25rem;
+  border-radius: 4px;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+}
+
+.download-note {
+  margin-top: 1rem !important;
+  display: flex !important;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.75rem 0.95rem;
+  border: 1px dashed var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: rgba(183, 154, 245, 0.05);
+  font-size: 0.76rem;
+  color: var(--sl-color-gray-2);
+}
+
+.download-note svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 0.1rem;
+  color: var(--tgdl-accent-text);
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.download-note p {
+  margin: 0 !important;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--sl-color-gray-2);
+}
+
+.download-note strong {
+  color: var(--sl-color-white);
+}
+
+.download-note a {
+  color: var(--tgdl-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.download-note a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .download-steps-list {
+    grid-template-columns: 1fr !important;
+    gap: 0.75rem !important;
+  }
+
+  .download-steps-list li {
+    border-inline-start: none;
+    padding-inline-start: 0 !important;
+  }
+
+  .download-info-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Balance the download hub vertically on tall screens */
+@media (min-height: 900px) {
+  body:has(.download-page-container) main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(100vh - 4.5rem);
+    box-sizing: border-box;
+  }
 }
 
 

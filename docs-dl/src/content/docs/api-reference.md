@@ -87,7 +87,7 @@ El token del código QR nunca se devuelve: solo la imagen PNG y su caducidad. `e
 - **`POST /api/downloads/open-folder`**: Abre la carpeta de destino en el explorador de archivos del sistema.
 - **`DELETE /api/downloads/{id}`**: Elimina una descarga específica por ID. Soporta parámetro `?delete_file=true` para borrar también el archivo físico.
 
-### 3. Añadir Descarga (o Rango)
+### 3. Añadir Descarga (Mensaje, Rango o Historias)
 
 - **Método**: `POST`
 - **Ruta**: `/api/download`
@@ -102,6 +102,8 @@ El token del código QR nunca se devuelve: solo la imagen PNG y su caducidad. `e
 ```
 
 *Soporta también rangos como `https://t.me/c/2121902112/31449-31455`.*
+
+Para descargar todas las historias activas de un usuario o canal sin conocer sus IDs, envía el atajo `@usuario/s`, la forma `https://t.me/usuario/s` o, en canales privados, `https://t.me/c/CHAT/s`. También se aceptan las variantes `/stories` y el esquema `tg://stories?peer=usuario`. La operación se resuelve al encolar: se crea una tarea por cada historia activa y se rechaza si el peer no tiene historias vigentes.
 
 ### 4. Control Individual de Tareas
 
@@ -151,7 +153,7 @@ El token del código QR nunca se devuelve: solo la imagen PNG y su caducidad. `e
 ## Configuración y Sistema
 
 - **`GET /api/settings`**: Obtiene la configuración general actual.
-- **`POST /api/settings`**: Actualiza rutas de guardado, workers de descarga, etc.
+- **`POST /api/settings`**: Actualiza rutas de guardado, workers de descarga, espacio mínimo libre (`min_free_space`), etc.
 - **`POST /api/settings/speed`**: Modifica el límite global de velocidad en tiempo real `{ "limit_kb": 1024 }`.
 - **`POST /api/settings/speed-limit`**: Alias para `/api/settings/speed`.
 
@@ -180,6 +182,7 @@ El token del código QR nunca se devuelve: solo la imagen PNG y su caducidad. `e
 - **`GET /api/system/info`**: Información del sistema operativo, versión de la app y uso de memoria.
 - **`GET /api/server/info`**: Alias para `/api/system/info`.
 - **`GET /api/system/disk`**: Espacio disponible y total en el disco de descargas.
+- **`POST /api/system/binding`**: Cambia la dirección de escucha del panel con `{ "remote_enabled": true }` (`0.0.0.0`) o `{ "remote_enabled": false }` (`127.0.0.1`). Requiere reiniciar la aplicación y responde `409` si `TGDL_BIND_HOST` o `BIND_HOST` fijan la dirección desde el entorno.
 
 ---
 

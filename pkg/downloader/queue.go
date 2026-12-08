@@ -111,9 +111,12 @@ func (e *Engine) QueueItem(item storage.DownloadItem) string {
 		return existing.ID
 	}
 
-	// Evitar duplicados por ChatID y MessageID usando el mapa optimizado
+	// Evitar duplicados por ChatID y MessageID usando el mapa optimizado. Las
+	// tareas externas tienen los dos a cero y no entran: todas compartirían la
+	// clave "0:0" y la segunda se tomaría por duplicado de la primera.
+	external := IsExternalItem(item)
 	key := fmt.Sprintf("%d:%d", item.ChatID, item.MessageID)
-	if existingID, ok := e.chatMsgMap[key]; ok {
+	if existingID, ok := e.chatMsgMap[key]; ok && !external {
 		if existing, exists := e.downloads[existingID]; exists {
 			// Si el item ya existe y no está fallido/cancelado, no duplicar
 			if existing.Status != "failed" && existing.Status != "cancelled" {
@@ -147,7 +150,9 @@ func (e *Engine) QueueItem(item storage.DownloadItem) string {
 	item.UpdatedAt = nowNano
 
 	e.downloads[item.ID] = &item
-	e.chatMsgMap[key] = item.ID
+	if !external {
+		e.chatMsgMap[key] = item.ID
+	}
 	// Copia por valor ANTES de soltar el candado: e.downloads[item.ID] apunta a
 	// la variable local 'item', así que tras el Unlock otros escritores bajo
 	// e.mu (onProgress) modifican esa misma memoria mientras aquí la leemos.
@@ -314,6 +319,11 @@ func (e *Engine) startDownloadJob(itemID string) (relaunch bool) {
 		}
 		return false
 	}
+
+	// La reserva de disco se lee ANTES de tomar el candado: diskReserveBytes
+	// usa el RLock del motor y el tramo siguiente lo retiene en escritura.
+	reserveText := config.FormatBytes(float64(e.diskReserveBytes()))
+
 	e.mu.Lock()
 
 	curItem, ok := e.downloads[itemID]
@@ -346,6 +356,23 @@ func (e *Engine) startDownloadJob(itemID string) (relaunch bool) {
 			curItem.Status = "cancelled"
 		}
 		curItem.Error = "" // Limpiar error si fue cancelado/pausado
+	} else if errors.Is(err, errDiskReserve) {
+		// El disco llegó al espacio mínimo reservado en Ajustes. No es un fallo:
+		// la tarea queda en pausa con el motivo, lista para reanudarse cuando el
+		// usuario libere espacio.
+		curItem.Status = "paused"
+		curItem.Speed = "0 B/s"
+		curItem.Error = i18n.T("downloads.pausedDiskReserve", reserveText)
+		curItem.UpdatedAt = float64(time.Now().Unix())
+		cp = *curItem
+		e.mu.Unlock()
+		if e.storage != nil {
+			if err := e.storage.SaveDownload(cp); err != nil {
+				log.Printf("[DOWNLOADER] %s", i18n.T("downloader.saveStateError", err))
+			}
+		}
+		e.notifyState(cp)
+		return false
 	} else if err != nil {
 		if errors.Is(err, errDownloadAlreadyExists) {
 			curItem.Status = "duplicate"

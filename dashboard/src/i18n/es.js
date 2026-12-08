@@ -31,6 +31,7 @@ export default {
     logs: 'Logs',
     settings: 'Ajustes',
     jly: 'JLY',
+    youtube: 'YouTube',
     openMenu: 'Abrir menú'
   },
 
@@ -91,12 +92,14 @@ export default {
     heroKicker: 'NUEVA TAREA',
     heroTitle: 'Descarga contenido de Telegram',
     heroText:
-      'Pega uno o varios enlaces (separados por espacio o Enter) o un rango para comenzar.',
+      'Pega uno o varios enlaces de mensajes o historias (ej. https://t.me/usuario/s/12), un rango, o un enlace directo a un archivo (https://…/video.mp4) para comenzar.',
+    inputPlaceholder:
+      'https://t.me/c/..., https://t.me/usuario/s/12 o un enlace directo',
     inputAria: 'Enlace de Telegram',
     start: 'Iniciar descarga',
     adding: 'Añadiendo…',
     rangeHint:
-      'Para rangos de mensajes (ej: .../100-250), el máximo permitido es de 500 mensajes por tarea.',
+      'Para rangos de mensajes o historias (ej: .../100-250 o .../s/1-10), el máximo permitido es de 500 por tarea.',
     statActive: 'ACTIVAS',
     statActiveSub: 'de {n} permitidas',
     statQueued: 'EN COLA',
@@ -111,6 +114,9 @@ export default {
     resumeAll: 'Reanudar todo',
     cancelAll: 'Cancelar todo',
     diskLabel: 'Total/Libre: ({total} / {free})',
+    diskReserveTitle: 'Espacio libre por debajo del mínimo',
+    diskReserveText:
+      'Las descargas se pausaron porque el disco libre llegó al mínimo reservado en Ajustes ({reserve}). Libera espacio en el disco y pulsa Reanudar en las descargas pausadas para continuar.',
     tasksPill: '{n} tareas',
     emptyTitle: 'No hay descargas activas',
     emptySub: 'Las nuevas tareas aparecerán aquí.',
@@ -309,6 +315,10 @@ export default {
     clearModalText:
       'Se borrarán las entradas en pantalla. El archivo de registro en disco se conserva.',
     clearModalConfirm: 'Limpiar',
+    exportModalTitle: 'Exportar registro de actividad',
+    exportModalText:
+      'El archivo exportado contiene el historial de actividad del sistema. Las rutas personales de carpetas y los tokens de acceso han sido redactados automáticamente por seguridad.',
+    exportModalConfirm: 'Descargar log',
     levelTagError: 'ERROR',
     levelTagWarn: 'AVISO',
     levelTagSuccess: 'OK',
@@ -396,13 +406,16 @@ export default {
     saving: 'Guardando…',
     autosaved: 'Auto-guardado',
     downloadsTitle: 'Configuración de descarga',
-    downloadsSub: 'Simultáneas, partes, límite de velocidad y carpeta',
+    downloadsSub: 'Simultáneas, partes, velocidad, espacio reservado y carpeta',
     concurrent: 'Descargas simultáneas',
     chunks: 'Partes simultáneas',
     chunksSub: 'Acelera cada archivo usando varios bloques.',
     workers: 'Workers por archivo',
     speedLimit: 'Límite global de velocidad',
     speedHint: 'Usa 0 para quitar el límite.',
+    minFreeSpace: 'Espacio mínimo libre en disco',
+    minFreeSpaceHint:
+      'Al llegar a este espacio libre, las descargas se pausan para no llenar el disco. Usa 0 para desactivarlo.',
     organizeByChat: 'Carpeta por chat (escucha)',
     organizeByChatSub:
       'Lo que baje de un chat vigilado va a una subcarpeta con su nombre; si el nombre no se puede escribir en disco, se usa su ID.',
@@ -429,7 +442,8 @@ export default {
       'La primera vez se detecta el idioma de tu sistema automáticamente. Tu elección se guarda y se aplica también al registro de actividad.',
     remoteTitle: 'Acceso remoto',
     remoteAccessToggle: 'Permitir acceso desde la red',
-    remoteAccessToggleDesc: 'Activado: escucha en todas las interfaces (0.0.0.0). Desactivado: solo este equipo (127.0.0.1).',
+    remoteAccessToggleDesc:
+      'Activado: escucha en todas las interfaces (0.0.0.0). Desactivado: solo este equipo (127.0.0.1).',
     remoteRestartNotice: 'Guardado. Reinicia TelegramDL para aplicar {host}.',
 
     remoteSub: 'Token para controlar TelegramDL desde otro dispositivo',
@@ -604,12 +618,16 @@ export default {
     apiHashPlaceholder: 'Ejemplo: 0123456789abcdef0123456789abcdef',
     saveContinue: 'Guardar y Continuar',
     connectingTitle: 'Conectando con Telegram…',
-    connectingText: 'Las credenciales se guardaron. Esperando a que Telegram termine de conectar para continuar.',
+    connectingText:
+      'Las credenciales se guardaron. Esperando a que Telegram termine de conectar para continuar.',
     connectFailedTitle: 'Credenciales guardadas, conexión pendiente',
-    connectFailedText: 'Las credenciales están guardadas. Reintenta comprobar la conexión o edítalas si es necesario.',
+    connectFailedText:
+      'Las credenciales están guardadas. Reintenta comprobar la conexión o edítalas si es necesario.',
     connectRetry: 'Reintentar conexión',
-    connectTimeout: 'Telegram no terminó de conectar a tiempo. Las credenciales se guardaron; puedes reintentar sin introducirlas otra vez.',
-    connectFailed: 'No se pudo comprobar la conexión con Telegram. Las credenciales se guardaron; reintenta.',
+    connectTimeout:
+      'Telegram no terminó de conectar a tiempo. Las credenciales se guardaron; puedes reintentar sin introducirlas otra vez.',
+    connectFailed:
+      'No se pudo comprobar la conexión con Telegram. Las credenciales se guardaron; reintenta.',
     connectErrorDetails: 'Telegram informa este error de conexión: {error}',
     editCredentials: 'Editar credenciales',
     phoneTitle: 'Número de Teléfono',
@@ -712,6 +730,70 @@ export default {
     downloadItemError: 'Error descargando {id}:',
     updateNameError: 'Error actualizando nombre para {id}:',
     audioBlocked: 'Audio bloqueado por el navegador:'
+  },
+
+  youtube: {
+    kicker: 'YouTube',
+    limitedHint:
+      'YouTube solo ofrece 360p con esta conexión: ha retenido las calidades altas (vídeo y audio por separado). Suele pasar con la VPN puesta y sesión iniciada. Prueba sin VPN y con «Sin cookies», y vuelve a pulsar «Ver calidades».',
+    warningsTitle: 'Avisos de yt-dlp',
+    activityTitle: 'Actividad de yt-dlp',
+    activityPick: 'Descarga a mostrar',
+    activityEmpty:
+      'Cuando haya descargas de YouTube, aquí verás lo que va diciendo yt-dlp en cada una.',
+    activityRunning: '● yt-dlp en marcha',
+    activityStopped: 'Parada',
+    activityFile: 'Registro completo: {path}',
+    activityNoLines:
+      'Todavía no hay salida: la tarea espera su turno en la cola.',
+    cookiesLabel: 'Cookies de YouTube desde',
+    cookiesNone: 'Sin cookies',
+    cookiesHint:
+      'Si YouTube pide confirmar que no eres un bot, elige el navegador donde tienes abierta tu sesión de YouTube. Firefox es el más fiable en Windows; con Chrome o Edge puede hacer falta cerrarlos del todo.',
+    title: 'Descargar vídeos de YouTube',
+    text: 'Pega un enlace, elige la calidad y, si el vídeo es grande, divídelo en partes que se descargan, pausan y reintentan por separado.',
+    inputPlaceholder: 'https://www.youtube.com/watch?v=…',
+    inputAria: 'Enlace de YouTube',
+    probe: 'Ver calidades',
+    probing: 'Leyendo el vídeo…',
+    toolsTitle: 'Herramientas',
+    ytdlp: 'yt-dlp',
+    ffmpeg: 'ffmpeg',
+    jsRuntime: 'Runtime JavaScript',
+    notFound: 'No encontrado',
+    found: 'Encontrado',
+    managed: 'gestionado por la app',
+    install: 'Instalar yt-dlp',
+    update: 'Actualizar yt-dlp',
+    installing: 'Descargando yt-dlp…',
+    installed: 'yt-dlp {version} listo',
+    ffmpegHint:
+      'Sin ffmpeg solo se pueden bajar las calidades que ya traen vídeo y audio juntos, y no se puede dividir en partes. Instálalo con: winget install ffmpeg',
+    jsHint:
+      'YouTube exige resolver un desafío JavaScript: sin deno, node o bun, yt-dlp verá menos calidades.',
+    by: 'de {name}',
+    duration: 'Duración: {d}',
+    qualityTitle: 'Calidad',
+    audioOnly: 'Solo audio',
+    hdr: 'HDR',
+    needsFFmpeg: 'Necesita ffmpeg',
+    noMerge: 'Sin ffmpeg',
+    approx: '≈ {size}',
+    unknownSize: 'tamaño desconocido',
+    splitLabel: 'Dividir en partes',
+    splitHint:
+      'Cada parte es un archivo reproducible por sí solo y una descarga independiente en la cola: si una falla o la pausas, las demás siguen. Los cortes caen en fotogramas clave, así que dos partes pueden solaparse un segundo.',
+    partSize: 'Tamaño de cada parte',
+    partsSummary: '{n} partes de ~{size} y {duration} cada una',
+    onePart: 'Con ese tamaño sale una sola parte: se descargará entero.',
+    partTooSmall: 'Mínimo {min} MB por parte.',
+    destination: 'Se guarda en {path}',
+    download: 'Descargar',
+    adding: 'Añadiendo…',
+    queued: '«{title}» añadido a la cola',
+    queuedParts: '«{title}» añadido a la cola en {n} partes',
+    seeDownloads: 'Sigue el progreso en Descargas.',
+    notInstalled: 'Instala yt-dlp para empezar.'
   },
 
   tray: {

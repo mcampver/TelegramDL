@@ -14,6 +14,7 @@ import ScannerView from './views/ScannerView.vue'
 import LogsView from './views/LogsView.vue'
 import JlyView from './views/JlyView.vue'
 import SettingsView from './views/SettingsView.vue'
+import YouTubeView from './views/YouTubeView.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import AuthWizard from './components/AuthWizard.vue'
 import RemoteLogin from './components/RemoteLogin.vue'
@@ -46,6 +47,7 @@ import {
   Search,
   Settings2,
   UserCheck,
+  Video,
   X,
   Zap
 } from './icons'
@@ -129,6 +131,7 @@ const settings = reactive({
   parallel_chunks: true,
   chunk_workers: 8,
   speed_limit: { value: 0, unit: 'MB' },
+  min_free_space: { value: 0, unit: 'GB' },
   color_id: getStoredThemeId() ?? 5,
   loader_color_id: 5,
   download_folder: '',
@@ -137,6 +140,7 @@ const settings = reactive({
   sound_notification: true,
   bot_notifications: false,
   bot_file_naming_mode: 'auto',
+  youtube_cookies_browser: '',
   shutdown_when_done: false,
   close_when_done: false,
   language: '',
@@ -248,6 +252,23 @@ const formatSize = (bytes) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 }
 
+// Reserva mínima configurada en Ajustes, en texto legible, para el aviso de
+// pausa por falta de espacio. El ajuste guarda valor y unidad por separado.
+const formatMinFreeSpace = () => {
+  const limit = settings.min_free_space || { value: 0, unit: 'GB' }
+  const multipliers = {
+    B: 1,
+    KB: 1024,
+    MB: 1024 ** 2,
+    GB: 1024 ** 3,
+    TB: 1024 ** 4
+  }
+  const bytes =
+    Number(limit.value) *
+    (multipliers[String(limit.unit || 'GB').toUpperCase()] || 1)
+  return formatSize(bytes)
+}
+
 const parseSpeed = (speedStr) => {
   if (!speedStr || typeof speedStr !== 'string') return 0
   const match = speedStr.match(/^([\d.]+)\s*([A-Za-z]+)\/s$/)
@@ -292,6 +313,9 @@ const syncSettings = async (nextSettings) => {
   }
   if (!settings.speed_limit) {
     settings.speed_limit = { value: 0, unit: 'MB' }
+  }
+  if (!settings.min_free_space) {
+    settings.min_free_space = { value: 0, unit: 'GB' }
   }
   await nextTick()
   syncingSettings = false
@@ -802,7 +826,9 @@ const deleteDownload = async (item) => {
         { method: 'DELETE' }
       )
       showMessage(
-        deleteFile ? t('downloads.deletedMsg') : t('downloads.historyRemovedMsg')
+        deleteFile
+          ? t('downloads.deletedMsg')
+          : t('downloads.historyRemovedMsg')
       )
       await fetchDownloads()
     } catch (err) {
@@ -862,6 +888,7 @@ const viewTitle = computed(
       listener: t('nav.listener'),
       scanner: t('nav.scanner'),
       jly: t('nav.jly'),
+      youtube: t('nav.youtube'),
       logs: t('nav.logs'),
       settings: t('nav.settings')
     })[activeView.value] || t('nav.downloads')
@@ -882,6 +909,7 @@ const totalSpeed = computed(() => {
 })
 
 const wasSpaceCritical = ref(false)
+const diskReserveNotified = ref(false)
 const trackedQueueIds = new Set()
 let queueNotificationArmed = false
 
@@ -1144,6 +1172,26 @@ const handleStateUpdate = (data) => {
       syncSettings(data.settings)
     }
     checkProxyNoticeModal()
+  }
+  // El backend marca esta bandera cuando una descarga se pausa porque el disco
+  // libre llegó al mínimo reservado en Ajustes. Se avisa una sola vez por
+  // episodio; la bandera se limpia cuando el disco vuelve a estar por encima.
+  if (data.disk_reserve_low === true) {
+    if (!diskReserveNotified.value && !modal.show) {
+      diskReserveNotified.value = true
+      openConfirm({
+        title: t('downloads.diskReserveTitle'),
+        message: t('downloads.diskReserveText', {
+          reserve: formatMinFreeSpace()
+        }),
+        confirmText: t('common.understood'),
+        cancelText: '',
+        type: 'danger',
+        action: () => {}
+      })
+    }
+  } else if (data.disk_reserve_low === false) {
+    diskReserveNotified.value = false
   }
 }
 
@@ -1550,6 +1598,17 @@ onUnmounted(() => {
               <Search :size="16" /> {{ t('nav.scanner') }}
             </button>
             <button
+              :class="{ selected: activeView === 'youtube' }"
+              @click="
+                () => {
+                  activeView = 'youtube'
+                  mobileMenuOpen = false
+                }
+              "
+            >
+              <Video :size="16" /> {{ t('nav.youtube') }}
+            </button>
+            <button
               :class="{ selected: activeView === 'jly' }"
               @click="
                 () => {
@@ -1786,6 +1845,16 @@ onUnmounted(() => {
               :settings="settings"
             />
           </KeepAlive>
+
+          <YouTubeView
+            v-show="activeView === 'youtube'"
+            :active="activeView === 'youtube'"
+            :settings="settings"
+            :downloads="downloads"
+            :notify="showMessage"
+            @update:settings="(partial) => Object.assign(settings, partial)"
+            @save-settings="saveSettings"
+          />
 
           <JlyView
             v-show="activeView === 'jly'"

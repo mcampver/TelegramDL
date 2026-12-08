@@ -322,9 +322,9 @@ const allActivePaused = computed(() => {
       <div class="download-form">
         <input
           v-model="inputUrl"
-          @keyup.enter="handleStart"
-          placeholder="https://t.me/c/..."
+          :placeholder="t('downloads.inputPlaceholder')"
           :aria-label="t('downloads.inputAria')"
+          @keyup.enter="handleStart"
         />
 
         <AppButton
@@ -518,7 +518,9 @@ const allActivePaused = computed(() => {
               >
                 FLOOD_WAIT ({{ floodWaitCountdown }}s)
               </span>
-              <span v-else>{{ statusText(item.status) }}</span>
+              <span v-else :title="item.error || undefined">{{
+                statusText(item.status)
+              }}</span>
             </div>
             <div class="row-actions">
               <AppButton

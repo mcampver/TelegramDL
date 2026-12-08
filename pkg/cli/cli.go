@@ -110,21 +110,44 @@ func RunCLIMode(url string) int {
 		fmt.Print(i18n.T("cli.resolvedUser", chatID))
 	}
 
-	// 11. Crear items para el rango de mensajes
+	// 11. Obtener IDs de mensajes e historias
+	storyIDs := []int{}
+	if parsed.IsStory && parsed.AllStories {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		ids, err := eng.FetchPeerStoryIDs(ctx, chatID)
+		if err != nil {
+			fmt.Fprint(os.Stderr, "Error obteniendo historias activas: ", err, "\n")
+			return 1
+		}
+		storyIDs = ids
+	} else {
+		for id := parsed.StartMsgID; id <= parsed.EndMsgID; id++ {
+			storyIDs = append(storyIDs, id)
+		}
+	}
+
 	jobID := config.NewID()
-	msgCount := parsed.EndMsgID - parsed.StartMsgID + 1
+	msgCount := len(storyIDs)
 	fmt.Print(i18n.T("cli.creatingTasks", msgCount))
 
+	source := "manual"
+	filePrefix := "mensaje_"
+	if parsed.IsStory {
+		source = "story"
+		filePrefix = "historia_"
+	}
+
 	itemIDs := make([]string, 0, msgCount)
-	for msgID := parsed.StartMsgID; msgID <= parsed.EndMsgID; msgID++ {
+	for _, msgID := range storyIDs {
 		item := storage.DownloadItem{
 			ID:        config.NewID(),
 			JobID:     jobID,
 			MessageID: int64(msgID),
 			ChatID:    chatID,
 			Status:    "queued",
-			Source:    "manual",
-			FileName:  fmt.Sprintf("mensaje_%d", msgID),
+			Source:    source,
+			FileName:  fmt.Sprintf("%s%d", filePrefix, msgID),
 		}
 		eng.QueueItem(item)
 		itemIDs = append(itemIDs, item.ID)
