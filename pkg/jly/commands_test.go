@@ -42,6 +42,10 @@ func TestOpBuild(t *testing.T) {
 		{Op{Op: "seven", Index: ip(0), Password: "he llo"}, "", ErrBadPassword},
 		{Op{Op: "seven", Index: ip(0), Password: "1234"}, "", ErrBadPassword},
 		{Op{Op: "seven", Index: ip(0), SizeMB: -5}, "", ErrBadSize},
+		// El bot rechaza partes de menos de 50 MB.
+		{Op{Op: "seven", Index: ip(0), SizeMB: 1}, "", ErrBadSize},
+		{Op{Op: "seven", Index: ip(0), SizeMB: 49}, "", ErrBadSize},
+		{Op{Op: "seven", Index: ip(0), SizeMB: 50}, "/seven 0 50", nil},
 		{Op{Op: "format"}, "", ErrUnknownOp},
 	}
 	for _, c := range cases {
