@@ -57,6 +57,16 @@ func (a *App) YouTubeProbe(url string) (youtube.VideoInfo, error) {
 	return info, userError(err)
 }
 
+// YouTubeLog devuelve las últimas líneas de yt-dlp de una descarga.
+func (a *App) YouTubeLog(id string, lines int) (youtube.TaskLogView, error) {
+	svc, err := a.youtubeService()
+	if err != nil {
+		return youtube.TaskLogView{}, err
+	}
+	view, _ := svc.TaskLog(id, lines)
+	return view, nil
+}
+
 // YouTubeDownload encola la descarga de un vídeo, entera o en partes.
 func (a *App) YouTubeDownload(req youtube.QueueRequest) (youtube.QueueResult, error) {
 	svc, err := a.youtubeService()

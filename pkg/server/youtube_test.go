@@ -51,6 +51,11 @@ func TestYouTubeRoutesValidation(t *testing.T) {
 		{http.MethodPost, "/api/youtube/probe", "{bad", http.StatusUnprocessableEntity},
 		{http.MethodPost, "/api/youtube/probe", `{"url":"https://vimeo.com/1"}`, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/api/youtube/download", `{"url":"--exec calc","format_id":"18"}`, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/youtube/log?id=x", "", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/youtube/log", "", http.StatusUnprocessableEntity},
+		// Sin registro todavía: 200 con la vista vacía (el panel no parpadea).
+		{http.MethodGet, "/api/youtube/log?id=abc&lines=50", "", http.StatusOK},
+		{http.MethodGet, "/api/youtube/log?id=../../etc", "", http.StatusOK},
 	}
 	for _, c := range cases {
 		if rec := doJSON(mux, c.method, c.path, c.body); rec.Code != c.want {

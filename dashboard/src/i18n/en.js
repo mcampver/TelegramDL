@@ -720,6 +720,18 @@ export default {
 
   youtube: {
     kicker: 'YouTube',
+    limitedHint:
+      'YouTube only offers 360p on this connection: it withheld the higher qualities (separate video and audio). This usually happens with the VPN on while signed in. Try without the VPN and with "No cookies", then press "Show qualities" again.',
+    warningsTitle: 'yt-dlp warnings',
+    activityTitle: 'yt-dlp activity',
+    activityPick: 'Download to show',
+    activityEmpty:
+      'Once there are YouTube downloads, you will see here what yt-dlp says for each one.',
+    activityRunning: '● yt-dlp running',
+    activityStopped: 'Stopped',
+    activityFile: 'Full log: {path}',
+    activityNoLines:
+      'No output yet: the task is waiting for its turn in the queue.',
     cookiesLabel: 'YouTube cookies from',
     cookiesNone: 'No cookies',
     cookiesHint:

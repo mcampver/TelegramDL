@@ -8,11 +8,14 @@ package server
 //	POST /api/youtube/install  → instala o actualiza yt-dlp
 //	POST /api/youtube/probe    {url} → título, duración y calidades
 //	POST /api/youtube/download {url, format_id, split, part_size_mb} → IDs encolados
+//	GET  /api/youtube/log?id=…&lines=… → últimas líneas de yt-dlp de una descarga
 
 import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/youtube"
@@ -40,6 +43,28 @@ func (s *Server) registerYouTubeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/youtube/install", s.handleYouTubeInstall)
 	mux.HandleFunc("/api/youtube/probe", s.handleYouTubeProbe)
 	mux.HandleFunc("/api/youtube/download", s.handleYouTubeDownload)
+	mux.HandleFunc("/api/youtube/log", s.handleYouTubeLog)
+}
+
+func (s *Server) handleYouTubeLog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		s.errorResponse(w, http.StatusMethodNotAllowed, i18n.T("server.methodNotAllowed"))
+		return
+	}
+	svc := s.youtubeService(w)
+	if svc == nil {
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		s.errorResponse(w, http.StatusUnprocessableEntity, i18n.T("server.idRequired"))
+		return
+	}
+	lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+	// Sin registro todavía se responde vacío y no con error, para que el
+	// panel no parpadee mientras la tarea espera turno.
+	view, _ := svc.TaskLog(id, lines)
+	s.jsonResponse(w, http.StatusOK, view)
 }
 
 func (s *Server) handleYouTubeStatus(w http.ResponseWriter, r *http.Request) {

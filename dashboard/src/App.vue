@@ -1831,6 +1831,7 @@ onUnmounted(() => {
             v-show="activeView === 'youtube'"
             :active="activeView === 'youtube'"
             :settings="settings"
+            :downloads="downloads"
             :notify="showMessage"
             @update:settings="(partial) => Object.assign(settings, partial)"
             @save-settings="saveSettings"

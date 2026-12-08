@@ -73,6 +73,12 @@ type VideoInfo struct {
 	Duration  float64  `json:"duration"`
 	Thumbnail string   `json:"thumbnail"`
 	Options   []Option `json:"options"`
+	// Limited: YouTube solo dio formatos combinados de 360p o menos (sin
+	// vídeo y audio por separado). Pasa cuando YouTube retiene las calidades
+	// altas a la conexión o la sesión usada; el panel lo explica.
+	Limited bool `json:"limited"`
+	// Warnings son los avisos de yt-dlp al leer las calidades.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // ErrNoFormats indica que yt-dlp no devolvió ningún formato descargable.
@@ -105,6 +111,7 @@ func ParseInfo(data []byte) (VideoInfo, error) {
 	if len(info.Options) == 0 {
 		return info, ErrNoFormats
 	}
+	info.Limited = isLimited(info.Options)
 	return info, nil
 }
 
@@ -380,6 +387,19 @@ func shortCodec(codec string) string {
 		return codec[:i]
 	}
 	return codec
+}
+
+// isLimited: ninguna opción de vídeo separada y nada por encima de 360p.
+func isLimited(opts []Option) bool {
+	for _, o := range opts {
+		if o.AudioOnly {
+			continue
+		}
+		if o.NeedsMerge || o.Height > 360 {
+			return false
+		}
+	}
+	return true
 }
 
 // FindOption busca una opción por su selector de formato.

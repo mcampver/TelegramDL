@@ -99,6 +99,9 @@ type Service struct {
 	mu        sync.Mutex
 	cache     map[string]cachedInfo
 	installMu sync.Mutex
+
+	// logs guarda la salida de yt-dlp de cada tarea (tasklog.go).
+	logs taskLogs
 }
 
 // New crea el servicio. binDir es la carpeta gestionada de ejecutables,
@@ -108,7 +111,7 @@ func New(binDir, cacheDir string, store TaskStore, queue Queuer, cookies func() 
 	if cookies == nil {
 		cookies = func() string { return "" }
 	}
-	return &Service{
+	s := &Service{
 		binDir:   binDir,
 		cacheDir: cacheDir,
 		store:    store,
@@ -117,6 +120,12 @@ func New(binDir, cacheDir string, store TaskStore, queue Queuer, cookies func() 
 		command:  exec.CommandContext,
 		cache:    map[string]cachedInfo{},
 	}
+	// Los registros por tarea van junto a los del programa: cacheDir es
+	// <datos>/youtube-cache, así que su padre es la carpeta de datos.
+	if cacheDir != "" {
+		s.logs.dir = filepath.Join(filepath.Dir(cacheDir), "logs", "youtube")
+	}
+	return s
 }
 
 // Status devuelve lo que hay instalado.
@@ -205,6 +214,12 @@ func (s *Service) probe(ctx context.Context, rawURL string, useCache bool) (Vide
 	}
 	if info.ID == "" {
 		info.ID = id
+	}
+	// Los avisos de yt-dlp explican, por ejemplo, por qué YouTube solo dio
+	// 360p: van al panel y, si los hay, al registro.
+	if diag := probeDiagnostics(stderr.String()); diag != "" {
+		info.Warnings = strings.Split(diag, "\n")
+		logbus.Info(logbus.CatDownloads, i18n.T("youtube.probeWarnings", id, len(info.Warnings)), diag)
 	}
 	s.saveInfo(id, stdout.Bytes())
 	s.mu.Lock()
@@ -359,7 +374,20 @@ func PlanTasks(info VideoInfo, opt Option, split bool, partSizeMB int64) ([]Task
 }
 
 // Execute descarga una tarea. Lo llama el motor de descargas.
-func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progress downloader.ExternalProgressFunc) (string, error) {
+func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progress downloader.ExternalProgressFunc) (path string, err error) {
+	tl := s.logs.open(job.Item.ID)
+	name := job.Item.FileName
+	defer func() {
+		switch {
+		case err == nil:
+			tl.Line("✓ %s", i18n.T("youtube.tlDone", path))
+		case errors.Is(err, context.Canceled):
+			tl.Line("■ %s", i18n.T("youtube.tlStopped"))
+		default:
+			tl.Line("✗ %s", i18n.T("youtube.tlError", err.Error()))
+		}
+		tl.close()
+	}()
 	raw, err := s.store.LoadExternalTask(job.Item.ID)
 	if err != nil {
 		return "", permanent(err)
@@ -393,7 +421,16 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := s.command(runCtx, ytdlp, BuildArgs(task, opts)...)
+	args := BuildArgs(task, opts)
+	section := i18n.T("youtube.tlWhole")
+	if task.Part != nil {
+		section = i18n.T("youtube.tlPart", task.Part.Index, task.Part.Count, task.Part.SectionArg())
+	}
+	tl.Line("=== %s", name)
+	tl.Line("%s", i18n.T("youtube.tlFormat", task.FormatID, task.Container, section, config.FormatBytes(float64(task.EstBytes))))
+	tl.Line("%s", i18n.T("youtube.tlSetup", infoSource(opts.InfoJSON), orNone(opts.CookiesBrowser), rateText(opts.RateLimit)))
+	tl.Line("$ yt-dlp %s", shortenURLs(strings.Join(args, " ")))
+	cmd := s.command(runCtx, ytdlp, args...)
 	hideWindow(cmd)
 	prepareKill(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -401,10 +438,12 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 		return "", err
 	}
 	var stderr bytes.Buffer
-	cmd.Stderr = &limitedBuffer{limit: 64 << 10, buf: &stderr}
+	cmd.Stderr = io.MultiWriter(&limitedBuffer{limit: 64 << 10, buf: &stderr},
+		&lineWriter{fn: func(l string) { tl.Line("! %s", shortenURLs(l)) }})
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
+	tl.Line("%s", i18n.T("youtube.tlStarted", cmd.Process.Pid))
 
 	tracker := NewProgressTracker(task.EstBytes)
 	var (
@@ -426,7 +465,13 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 		}
 		progressMu.Unlock()
 	}
+	// lastCur/lastTotal: lo último que se le pasó al motor, para la línea de
+	// avance periódica.
+	var lastCur, lastTotal int64
 	report := func(cur, total int64) {
+		progressMu.Lock()
+		lastCur, lastTotal = cur, total
+		progressMu.Unlock()
 		if err := progress(cur, total); err != nil {
 			progressMu.Lock()
 			if progressErr == nil {
@@ -444,6 +489,8 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 		defer close(pollDone)
 		ticker := time.NewTicker(1500 * time.Millisecond)
 		defer ticker.Stop()
+		lastLogAt := time.Now()
+		var lastLogBytes int64
 		for {
 			select {
 			case <-runCtx.Done():
@@ -462,11 +509,27 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 					progressMu.Lock()
 					stalled = true
 					progressMu.Unlock()
+					tl.Line("⚠ %s", i18n.T("youtube.logStalled", name, idle.Round(time.Second).String()))
+					logbus.Warn(logbus.CatDownloads, i18n.T("youtube.logStalled", name, idle.Round(time.Second).String()), "")
 					cancel()
 					return
 				}
 				if stale && size > 0 {
 					report(size, DisplayTotal(size, task.EstBytes))
+				}
+				// Avance periódico: al archivo de la tarea y a la vista Logs.
+				if now := time.Now(); now.Sub(lastLogAt) >= progressLogEvery {
+					progressMu.Lock()
+					cur, total := lastCur, lastTotal
+					progressMu.Unlock()
+					speed := float64(cur-lastLogBytes) / now.Sub(lastLogAt).Seconds()
+					if speed < 0 {
+						speed = 0
+					}
+					summary := progressSummary(name, cur, total, speed)
+					tl.Line("→ %s", summary)
+					logbus.Info(logbus.CatDownloads, summary, "")
+					lastLogAt, lastLogBytes = now, cur
 				}
 			}
 		}
@@ -482,6 +545,13 @@ func (s *Service) Execute(ctx context.Context, job downloader.ExternalJob, progr
 			cur, total := tracker.Add(pl)
 			noteBytes(cur)
 			report(cur, total)
+			return
+		}
+		// El resto de la salida de yt-dlp ([info], [download], [Merger]…)
+		// va al registro de la tarea; los cambios de fase, también a Logs.
+		tl.Line("%s", shortenURLs(line))
+		if ph := phaseOf(line); ph != "" {
+			logPhase(name, ph)
 		}
 	})
 	waitErr := cmd.Wait()

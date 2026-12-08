@@ -50,6 +50,9 @@ func fakeYtDlp(args []string) int {
 				fmt.Fprint(os.Stderr, e)
 				return 1
 			}
+			if w := os.Getenv("YT_FAKE_PROBE_WARN"); w != "" {
+				fmt.Fprint(os.Stderr, w)
+			}
 			data, err := os.ReadFile(os.Getenv("YT_FIXTURE"))
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "ERROR:", err)

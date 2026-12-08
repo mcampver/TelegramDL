@@ -5,7 +5,7 @@
 //
 // Llamadas: dentro de la ventana nativa se usan los bindings de Wails
 // (window.go.main.App.YouTube*); en navegador o acceso remoto, /api/youtube/*.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   AlertCircle,
   ArrowUpRight,
@@ -15,6 +15,7 @@ import {
   Info,
   Music,
   RefreshCw,
+  ScrollText,
   Search,
   Video
 } from '../icons'
@@ -22,11 +23,14 @@ import { useI18n } from '../i18n'
 import { isWailsRuntime, useAuthToken } from '../composables/useAuthToken'
 import AppButton from '../components/AppButton.vue'
 
-const { t } = useI18n()
+const { t, has } = useI18n()
 const { authHeaders } = useAuthToken()
 
 const props = defineProps({
   settings: { type: Object, required: true },
+  // Lista de descargas de App.vue, solo lectura: el panel de actividad
+  // elige de aquí qué tarea de YouTube mostrar.
+  downloads: { type: Array, default: () => [] },
   active: { type: Boolean, default: false },
   notify: { type: Function, default: () => {} }
 })
@@ -302,6 +306,88 @@ const download = async () => {
     queueing.value = false
   }
 }
+
+// --- Actividad de yt-dlp -------------------------------------------------
+// Muestra la salida de yt-dlp de una descarga (pkg/youtube/tasklog.go). Se
+// pide cada LOG_POLL_MS mientras la vista está abierta y se para al salir.
+const LOG_POLL_MS = 2000
+const STATUS_RANK = { downloading: 0, queued: 1, paused: 2, failed: 3 }
+
+const ytDownloads = computed(() =>
+  (props.downloads || [])
+    .filter((d) => d.source === 'youtube')
+    .slice()
+    .sort(
+      (a, b) =>
+        (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) ||
+        (b.updated_at || 0) - (a.updated_at || 0)
+    )
+    .slice(0, 40)
+)
+
+// La elección del usuario manda mientras exista; si no, la que esté bajando.
+const logChoice = ref('')
+const logTarget = computed(() => {
+  const list = ytDownloads.value
+  if (logChoice.value && list.some((d) => d.id === logChoice.value))
+    return logChoice.value
+  return (list.find((d) => d.status === 'downloading') || list[0])?.id || ''
+})
+
+const logView = ref(null)
+const logBox = ref(null)
+let logTimer = null
+
+const statusLabel = (status) =>
+  has('downloads.status.' + status) ? t('downloads.status.' + status) : status
+
+const fetchLog = async () => {
+  const id = logTarget.value
+  if (!id) {
+    logView.value = null
+    return
+  }
+  const box = logBox.value
+  const atBottom =
+    !box || box.scrollHeight - box.scrollTop - box.clientHeight < 40
+  try {
+    logView.value = await call(
+      'YouTubeLog',
+      [id, 200],
+      `/api/youtube/log?id=${encodeURIComponent(id)}&lines=200`
+    )
+  } catch {
+    return // se vuelve a intentar en el siguiente ciclo
+  }
+  // Solo baja solo si el usuario ya estaba abajo: no le roba el scroll.
+  if (atBottom) {
+    await nextTick()
+    if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+  }
+}
+
+const stopLogPolling = () => {
+  if (logTimer) {
+    clearInterval(logTimer)
+    logTimer = null
+  }
+}
+const startLogPolling = () => {
+  stopLogPolling()
+  fetchLog()
+  logTimer = setInterval(fetchLog, LOG_POLL_MS)
+}
+
+watch(
+  () => props.active,
+  (isActive) => (isActive ? startLogPolling() : stopLogPolling()),
+  { immediate: true }
+)
+// Al cambiar de tarea se pide ya, sin esperar al siguiente ciclo.
+watch(logTarget, () => {
+  if (props.active) fetchLog()
+})
+onBeforeUnmount(stopLogPolling)
 </script>
 
 <template>
@@ -440,6 +526,16 @@ const download = async () => {
         </div>
       </div>
 
+      <div v-if="info.limited" class="yt-limited" role="note">
+        <p class="yt-hint warn">
+          <AlertCircle :size="14" /> {{ t('youtube.limitedHint') }}
+        </p>
+        <details v-if="info.warnings?.length" class="yt-warnings">
+          <summary>{{ t('youtube.warningsTitle') }}</summary>
+          <pre>{{ info.warnings.join('\n') }}</pre>
+        </details>
+      </div>
+
       <h3 class="yt-section-title">{{ t('youtube.qualityTitle') }}</h3>
       <div
         class="yt-options"
@@ -529,6 +625,47 @@ const download = async () => {
           <ArrowUpRight :size="18" />
         </AppButton>
       </div>
+    </section>
+
+    <section class="panel yt-activity">
+      <div class="panel-heading">
+        <div>
+          <span class="eyebrow">
+            <ScrollText :size="14" /> {{ t('youtube.activityTitle') }}
+          </span>
+        </div>
+        <select
+          v-if="ytDownloads.length"
+          class="yt-activity-select"
+          :value="logTarget"
+          :aria-label="t('youtube.activityPick')"
+          @change="logChoice = $event.target.value"
+        >
+          <option v-for="d in ytDownloads" :key="d.id" :value="d.id">
+            {{ statusLabel(d.status) }} · {{ d.file_name }}
+          </option>
+        </select>
+      </div>
+      <p v-if="!ytDownloads.length" class="yt-hint">
+        <Info :size="13" /> {{ t('youtube.activityEmpty') }}
+      </p>
+      <template v-else>
+        <div class="yt-activity-meta">
+          <span :class="logView?.running ? 'yt-ok' : 'yt-missing'">
+            {{
+              logView?.running
+                ? t('youtube.activityRunning')
+                : t('youtube.activityStopped')
+            }}
+          </span>
+          <small v-if="logView?.path">
+            {{ t('youtube.activityFile', { path: logView.path }) }}
+          </small>
+        </div>
+        <pre ref="logBox" class="yt-log">{{
+          (logView?.lines || []).join('\n') || t('youtube.activityNoLines')
+        }}</pre>
+      </template>
     </section>
   </div>
 </template>
@@ -778,6 +915,74 @@ const download = async () => {
   color: inherit;
   font: inherit;
   font-weight: 500;
+}
+.yt-limited {
+  margin: -6px 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 176, 65, 0.35);
+  background: rgba(245, 176, 65, 0.06);
+}
+.yt-limited .yt-hint {
+  margin: 0;
+}
+.yt-warnings {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.yt-warnings summary {
+  cursor: pointer;
+  color: var(--user-text-dim);
+}
+.yt-warnings pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    11px/1.5 ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+  color: var(--user-text-dim);
+}
+.yt-activity-select {
+  max-width: 60%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--user-border);
+  background: var(--user-icon-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.yt-activity-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.yt-activity-meta small {
+  color: var(--user-text-dim);
+  overflow-wrap: anywhere;
+}
+.yt-log {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--user-border);
+  background: rgba(0, 0, 0, 0.25);
+  font:
+    11.5px/1.5 ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .yt-summary {
   margin: 10px 0 0;

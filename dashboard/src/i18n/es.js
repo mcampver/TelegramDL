@@ -732,6 +732,18 @@ export default {
 
   youtube: {
     kicker: 'YouTube',
+    limitedHint:
+      'YouTube solo ofrece 360p con esta conexión: ha retenido las calidades altas (vídeo y audio por separado). Suele pasar con la VPN puesta y sesión iniciada. Prueba sin VPN y con «Sin cookies», y vuelve a pulsar «Ver calidades».',
+    warningsTitle: 'Avisos de yt-dlp',
+    activityTitle: 'Actividad de yt-dlp',
+    activityPick: 'Descarga a mostrar',
+    activityEmpty:
+      'Cuando haya descargas de YouTube, aquí verás lo que va diciendo yt-dlp en cada una.',
+    activityRunning: '● yt-dlp en marcha',
+    activityStopped: 'Parada',
+    activityFile: 'Registro completo: {path}',
+    activityNoLines:
+      'Todavía no hay salida: la tarea espera su turno en la cola.',
     cookiesLabel: 'Cookies de YouTube desde',
     cookiesNone: 'Sin cookies',
     cookiesHint:
