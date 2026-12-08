@@ -67,6 +67,13 @@ import {
   FlashIcon,
   FilterIcon,
   LanguagesIcon,
+  Archive02Icon,
+  FolderAddIcon,
+  Edit02Icon,
+  Move01Icon,
+  ArrowUp02Icon,
+  CloudServerIcon,
+  FolderOpenIcon,
   Share01Icon
 } from '@hugeicons/core-free-icons'
 
@@ -172,3 +179,10 @@ export const UserCheck = icon(UserCheck01Icon) // usuario con sesión iniciada
 export const Video = icon(Video01Icon) // vídeo
 export const X = icon(Cancel01Icon) // cerrar
 export const Zap = icon(FlashIcon) // actualización disponible
+export const Archive = icon(Archive02Icon) // comprimir en la Pyroshell de JLY
+export const FolderPlus = icon(FolderAddIcon) // crear carpeta en la Pyroshell
+export const Pencil = icon(Edit02Icon) // renombrar
+export const MoveIcon = icon(Move01Icon) // mover a otra carpeta
+export const ArrowUp = icon(ArrowUp02Icon) // subir un nivel
+export const CloudServer = icon(CloudServerIcon) // entrada "JLY" del menú
+export const FolderOpen = icon(FolderOpenIcon) // carpeta de la Pyroshell
