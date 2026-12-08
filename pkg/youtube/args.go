@@ -296,6 +296,13 @@ func probeDiagnostics(stderr string) string {
 	return strings.Join(keep, "\n")
 }
 
+// logDetail prepara varias líneas para el detalle de una entrada del
+// registro. logbus convierte los saltos de línea en «\n» literal a propósito
+// (nadie debe poder partir una línea del registro), así que se unen con « | ».
+func logDetail(lines string) string {
+	return strings.ReplaceAll(lines, "\n", " | ")
+}
+
 // ffmpegCause busca, de abajo arriba, la línea de ffmpeg que explica el fallo.
 func ffmpegCause(lines []string) string {
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -319,6 +326,16 @@ func ffmpegCause(lines []string) string {
 // atados a la IP con la que se leyeron las calidades: pasa sobre todo si se
 // activa o desactiva la VPN entre «Ver calidades» y la descarga.
 var ErrForbidden = errors.New("YouTube refused the video link (403)")
+
+// ErrIPBlocked: YouTube rechaza con 403 la API del reproductor desde la IP
+// actual. Pasa con IPs de VPN o de servidores en la nube que YouTube ha
+// marcado; ni las cookies ni actualizar yt-dlp lo arreglan.
+var ErrIPBlocked = errors.New("YouTube blocks the player API from this IP (403)")
+
+// ipBlocked reconoce en la salida de yt-dlp el 403 de la API del reproductor.
+func ipBlocked(stderr string) bool {
+	return strings.Contains(strings.ToLower(stderr), "unable to download api page: http error 403")
+}
 
 // ClassifyError convierte el mensaje de yt-dlp en un error con centinela
 // cuando hay uno reconocible.

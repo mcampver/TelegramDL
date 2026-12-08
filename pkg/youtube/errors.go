@@ -19,6 +19,8 @@ func UserMessage(err error) string {
 		return i18n.T("youtube.errFFmpeg")
 	case errors.Is(err, ErrInvalidURL):
 		return i18n.T("youtube.errInvalidURL")
+	case errors.Is(err, ErrIPBlocked):
+		return i18n.T("youtube.errIPBlocked")
 	case errors.Is(err, ErrBotCheck):
 		return i18n.T("youtube.errBotCheck")
 	case errors.Is(err, ErrCookies):

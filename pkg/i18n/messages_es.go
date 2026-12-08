@@ -541,6 +541,7 @@ var messagesES = map[string]string{
 	"youtube.errFFmpeg":          "Hace falta ffmpeg para esta calidad o para dividir en partes. Instálalo (por ejemplo, winget install ffmpeg) y vuelve a intentarlo.",
 	"youtube.errInvalidURL":      "El enlace no es un vídeo de YouTube.",
 	"youtube.errBotCheck":        "YouTube pide iniciar sesión para confirmar que no eres un bot. En la vista YouTube elige el navegador donde tienes abierta tu sesión de YouTube (Firefox es el más fiable en Windows) y reintenta; desactivar la VPN también ayuda.",
+	"youtube.errIPBlocked":       "YouTube está rechazando las consultas desde tu IP actual (403 en la API del reproductor). Pasa con IPs de VPN o de servidores en la nube que YouTube ha marcado; ni las cookies ni actualizar yt-dlp lo arreglan. Prueba sin la VPN, con otra IP de salida, o más tarde.",
 	"youtube.errForbidden":       "YouTube rechazó el enlace del vídeo (403). Los enlaces van atados a la IP con la que se leyeron las calidades: si activaste o desactivaste la VPN desde entonces, déjala como estaba o vuelve a pulsar «Ver calidades» con la conexión que vayas a usar, y reintenta.",
 	"youtube.errStalled":         "La descarga dejó de recibir datos durante %d minutos (conexión colgada). Pulsa reintentar para volver a bajar esta parte.",
 	"youtube.errCookies":         "No se pudieron leer las cookies del navegador elegido. Cierra ese navegador del todo y reintenta, o elige Firefox: Chrome y Edge cifran sus cookies en Windows y yt-dlp no siempre puede leerlas.",

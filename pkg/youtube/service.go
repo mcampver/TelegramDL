@@ -203,9 +203,15 @@ func (s *Service) probe(ctx context.Context, rawURL string, useCache bool) (Vide
 		if strings.Contains(strings.ToLower(msg), "requested format is not available") {
 			classified = ErrNoFormats
 		}
+		// Si la API del reproductor respondió 403, la causa es la IP (VPN o
+		// servidor en la nube marcado por YouTube) y no yt-dlp: el «solo
+		// imágenes» o el «no eres un bot» que vienen después son consecuencia.
+		if ipBlocked(stderr.String()) {
+			classified = ErrIPBlocked
+		}
 		// Queda en el registro con los avisos de yt-dlp: es lo único que
 		// explica por qué falló.
-		logbus.Warn(logbus.CatDownloads, i18n.T("youtube.probeFailed", id, UserMessage(classified)), probeDiagnostics(stderr.String()))
+		logbus.Warn(logbus.CatDownloads, i18n.T("youtube.probeFailed", id, UserMessage(classified)), logDetail(probeDiagnostics(stderr.String())))
 		return VideoInfo{}, classified
 	}
 	info, err := ParseInfo(stdout.Bytes())
@@ -219,7 +225,7 @@ func (s *Service) probe(ctx context.Context, rawURL string, useCache bool) (Vide
 	// 360p: van al panel y, si los hay, al registro.
 	if diag := probeDiagnostics(stderr.String()); diag != "" {
 		info.Warnings = strings.Split(diag, "\n")
-		logbus.Info(logbus.CatDownloads, i18n.T("youtube.probeWarnings", id, len(info.Warnings)), diag)
+		logbus.Info(logbus.CatDownloads, i18n.T("youtube.probeWarnings", id, len(info.Warnings)), logDetail(diag))
 	}
 	s.saveInfo(id, stdout.Bytes())
 	s.mu.Lock()
