@@ -164,6 +164,13 @@ func NewEngine(cm *telegram.ClientManager, st *storage.Storage, cfg config.Confi
 	// Cargar descargas previas desde SQLite
 	if st != nil {
 		if saved, err := st.LoadDownloads(""); err == nil {
+			// Los jobs se lanzan DESPUÉS de cargar todo el mapa y bajo el
+			// candado: cada job lee e.downloads nada más arrancar, y antes se
+			// lanzaba dentro de este bucle mientras seguía escribiendo las
+			// siguientes entradas. Con muchas descargas en cola eso tumbaba la
+			// app al arrancar ("concurrent map read and map write").
+			var toLaunch []string
+			eng.mu.Lock()
 			for id, item := range saved {
 				// Si quedó en downloading cuando se cerró la app, pasa a queued o paused
 				if item.Status == "downloading" {
@@ -184,8 +191,12 @@ func NewEngine(cm *telegram.ClientManager, st *storage.Storage, cfg config.Confi
 				eng.chatMsgMap[key] = id
 				if copyItem.Status == "queued" {
 					eng.queuedIDs[id] = true
-					eng.launchDownloadJob(id)
+					toLaunch = append(toLaunch, id)
 				}
+			}
+			eng.mu.Unlock()
+			for _, id := range toLaunch {
+				eng.launchDownloadJob(id)
 			}
 		}
 	}
