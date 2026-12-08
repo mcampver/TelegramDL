@@ -88,8 +88,9 @@ export default {
     heroKicker: 'NEW TASK',
     heroTitle: 'Download Telegram content',
     heroText:
-      'Paste one or multiple message or story links (e.g. https://t.me/user/s/12) or a range to get started.',
-    inputPlaceholder: 'https://t.me/c/... or https://t.me/user/s/12',
+      'Paste one or multiple message or story links (e.g. https://t.me/user/s/12), a range, or a direct link to a file (https://…/video.mp4) to get started.',
+    inputPlaceholder:
+      'https://t.me/c/..., https://t.me/user/s/12 or a direct link',
     inputAria: 'Telegram link',
     start: 'Start download',
     adding: 'Adding…',

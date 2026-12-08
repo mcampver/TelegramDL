@@ -28,6 +28,7 @@ import (
 	"golang.org/x/net/netutil"
 
 	"tgdown/pkg/config"
+	"tgdown/pkg/directdl"
 	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/listener"
@@ -48,6 +49,7 @@ type Server struct {
 	scanner    *scanner.ScannerService
 	updater    *updater.AppUpdater
 	youtube    *youtube.Service
+	direct     *directdl.Service
 	config     config.Config
 	assets     fs.FS
 
@@ -2332,6 +2334,21 @@ func (s *Server) EnqueueURL(ctx context.Context, rawURL string) error {
 			s.onConfigChange(cfg)
 		}
 		logbus.Info(logbus.CatServer, i18n.T("settings.proxySaved"), proxy.Host)
+		return nil
+	}
+
+	// Un enlace de vídeo de YouTube no es un archivo: va por la vista YouTube.
+	if _, ytErr := youtube.ParseVideoURL(clean); ytErr == nil {
+		return errors.New(i18n.T("direct.useYouTubeView"))
+	}
+	// Enlaces http(s) que no son de Telegram: descarga directa (directdl).
+	if svc := s.directService(); svc != nil && directdl.IsDirectURL(clean) {
+		if _, err := svc.Queue(ctx, clean); err != nil {
+			if errors.Is(err, directdl.ErrQueueFull) {
+				return ErrQueueFull
+			}
+			return errors.New(directdl.UserMessage(err))
+		}
 		return nil
 	}
 

@@ -91,8 +91,9 @@ export default {
     heroKicker: 'NUEVA TAREA',
     heroTitle: 'Descarga contenido de Telegram',
     heroText:
-      'Pega uno o varios enlaces de mensajes o historias (ej. https://t.me/usuario/s/12) o un rango para comenzar.',
-    inputPlaceholder: 'https://t.me/c/... o https://t.me/usuario/s/12',
+      'Pega uno o varios enlaces de mensajes o historias (ej. https://t.me/usuario/s/12), un rango, o un enlace directo a un archivo (https://…/video.mp4) para comenzar.',
+    inputPlaceholder:
+      'https://t.me/c/..., https://t.me/usuario/s/12 o un enlace directo',
     inputAria: 'Enlace de Telegram',
     start: 'Iniciar descarga',
     adding: 'Añadiendo…',

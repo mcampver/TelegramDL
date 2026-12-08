@@ -553,4 +553,16 @@ var messagesEN = map[string]string{
 	"youtube.errPartSize":        "Each part must be at least %d MB.",
 	"youtube.errUnknownDuration": "The video duration is unknown, so it cannot be split into parts.",
 	"youtube.errChecksum":        "The yt-dlp download does not match the published checksum; it was discarded.",
+
+	// Direct downloads from http(s) links (pkg/directdl)
+	"direct.queued":         "Direct link: \"%s\" added to the queue",
+	"direct.reconnecting":   "Direct link: \"%s\" reconnecting (%d/%d)",
+	"direct.errInvalidURL":  "The link is not a valid http(s) address.",
+	"direct.errForbidden":   "The server refused the link (expired or tied to another IP). Links from download sites usually last a few hours and only work from the IP that generated them: create a new one on the same connection (VPN included) you will download with.",
+	"direct.errBlocked":     "For safety, links pointing to your local network or to this computer are not downloaded.",
+	"direct.errStalled":     "The server stopped sending data and did not recover after several attempts. Press retry: it will continue where it left off.",
+	"direct.errQueueFull":   "The download queue is full. Wait for it to move and try again.",
+	"direct.errExpired":     "The link no longer works: it expired or was single-use. Create a new one on the site and paste it into tgdown right away, without opening it in the browser first.",
+	"direct.errNotFile":     "The link opens a web page, not a file. Copy the link of the download button (the one that downloads the file).",
+	"direct.useYouTubeView": "This is a YouTube link: paste it in the YouTube view to pick the quality.",
 }

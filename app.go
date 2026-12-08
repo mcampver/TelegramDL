@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"tgdown/pkg/config"
+	"tgdown/pkg/directdl"
 	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/listener"
@@ -140,6 +141,12 @@ func NewApp(assets fs.FS) (*App, error) {
 	eng.RegisterExternalExecutor(youtube.Source, yt)
 	srv.SetYouTube(yt)
 	app.youtube = yt
+
+	// Enlaces directos http(s) (p. ej. los que generan las webs de descarga
+	// de YouTube): mismo motor, cola y reintentos.
+	direct := directdl.New(st, eng)
+	eng.RegisterExternalExecutor(directdl.Source, direct)
+	srv.SetDirect(direct)
 
 	cm.SetOnProxyFailed(func(err error) {
 		srv.DisableProxyInConfig(err)

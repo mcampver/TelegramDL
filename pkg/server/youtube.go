@@ -17,9 +17,23 @@ import (
 	"strconv"
 	"strings"
 
+	"tgdown/pkg/directdl"
 	"tgdown/pkg/i18n"
 	"tgdown/pkg/youtube"
 )
+
+// SetDirect conecta el servicio de descargas directas (enlaces http(s)).
+func (s *Server) SetDirect(svc *directdl.Service) {
+	s.mu.Lock()
+	s.direct = svc
+	s.mu.Unlock()
+}
+
+func (s *Server) directService() *directdl.Service {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.direct
+}
 
 // SetYouTube conecta el servicio de YouTube. Sin él, las rutas responden 503.
 func (s *Server) SetYouTube(svc *youtube.Service) {

@@ -554,4 +554,16 @@ var messagesES = map[string]string{
 	"youtube.errPartSize":        "El tamaño de cada parte debe ser de al menos %d MB.",
 	"youtube.errUnknownDuration": "No se conoce la duración del vídeo, así que no se puede dividir en partes.",
 	"youtube.errChecksum":        "La descarga de yt-dlp no coincide con la suma publicada; se ha descartado.",
+
+	// Descargas directas por enlace http(s) (pkg/directdl)
+	"direct.queued":         "Enlace directo: «%s» añadido a la cola",
+	"direct.reconnecting":   "Enlace directo: «%s» reconectando (%d/%d)",
+	"direct.errInvalidURL":  "El enlace no es una dirección http(s) válida.",
+	"direct.errForbidden":   "El servidor rechazó el enlace (caducado o atado a otra IP). Estos enlaces de webs de descarga suelen durar unas horas y solo valen desde la IP con la que se generaron: genera uno nuevo con la misma conexión (VPN incluida) que vayas a usar para bajarlo.",
+	"direct.errBlocked":     "Por seguridad no se descargan enlaces que apunten a tu red local o a este equipo.",
+	"direct.errStalled":     "El servidor dejó de enviar datos y no se recuperó tras varios intentos. Pulsa reintentar: seguirá desde donde iba.",
+	"direct.errQueueFull":   "La cola de descargas está llena. Espera a que avance y vuelve a intentarlo.",
+	"direct.errExpired":     "El enlace ya no vale: ha caducado o era de un solo uso. Genera uno nuevo en la web y pégalo en tgdown enseguida, sin abrirlo antes en el navegador.",
+	"direct.errNotFile":     "El enlace abre una página web, no un archivo. Copia el enlace del botón de descarga (el que baja el archivo).",
+	"direct.useYouTubeView": "Es un enlace de YouTube: pégalo en la vista YouTube para elegir la calidad.",
 }
