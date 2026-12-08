@@ -46,6 +46,10 @@ func fakeYtDlp(args []string) int {
 	}
 	for _, a := range args {
 		if a == "-J" {
+			if e := os.Getenv("YT_FAKE_PROBE_STDERR"); e != "" {
+				fmt.Fprint(os.Stderr, e)
+				return 1
+			}
 			data, err := os.ReadFile(os.Getenv("YT_FIXTURE"))
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "ERROR:", err)

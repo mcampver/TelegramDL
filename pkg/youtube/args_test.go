@@ -66,7 +66,7 @@ func TestBuildArgsPartAndOverwrite(t *testing.T) {
 
 func TestProbeArgs(t *testing.T) {
 	args := ProbeArgs("dQw4w9WgXcQ", RunOptions{JSRuntime: "node"})
-	want := []string{"--ignore-config", "--no-playlist", "--no-warnings", "-J", "--js-runtimes", "node",
+	want := []string{"--ignore-config", "--no-playlist", "-J", "--js-runtimes", "node",
 		"--", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
 	if !slices.Equal(args, want) {
 		t.Fatalf("got %v", args)

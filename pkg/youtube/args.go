@@ -139,7 +139,9 @@ func BuildArgs(t Task, o RunOptions) []string {
 
 // ProbeArgs son los argumentos para leer la información de un vídeo.
 func ProbeArgs(videoID string, o RunOptions) []string {
-	args := []string{"--ignore-config", "--no-playlist", "--no-warnings", "-J"}
+	// Sin --no-warnings: los avisos («Only images are available», PO token…)
+	// son lo único que explica un fallo al leer calidades y van al registro.
+	args := []string{"--ignore-config", "--no-playlist", "-J"}
 	if o.JSRuntime != "" {
 		args = append(args, "--js-runtimes", o.JSRuntime)
 	}
@@ -273,6 +275,25 @@ func ExtractError(stderr string) string {
 		}
 	}
 	return last
+}
+
+// probeDiagnostics resume la salida de error de yt-dlp para el registro: las
+// líneas WARNING y ERROR (las últimas 8), sin URL largas.
+func probeDiagnostics(stderr string) string {
+	var keep []string
+	for _, l := range strings.Split(strings.ReplaceAll(stderr, "\r\n", "\n"), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "WARNING:") || strings.HasPrefix(l, "ERROR:") {
+			if i := strings.Index(l, "https://"); i > 0 && len(l)-i > 80 {
+				l = l[:i] + "https://…"
+			}
+			keep = append(keep, l)
+		}
+	}
+	if len(keep) > 8 {
+		keep = keep[len(keep)-8:]
+	}
+	return strings.Join(keep, "\n")
 }
 
 // ffmpegCause busca, de abajo arriba, la línea de ffmpeg que explica el fallo.

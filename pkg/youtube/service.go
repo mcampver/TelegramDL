@@ -186,7 +186,18 @@ func (s *Service) probe(ctx context.Context, rawURL string, useCache bool) (Vide
 		if ctx.Err() != nil {
 			return VideoInfo{}, ctx.Err()
 		}
-		return VideoInfo{}, ClassifyError(ExtractError(stderr.String()))
+		msg := ExtractError(stderr.String())
+		classified := ClassifyError(msg)
+		// «Requested format is not available» al leer calidades (sin -f)
+		// significa que YouTube no dio ningún formato de vídeo, solo
+		// imágenes: suele arreglarse actualizando yt-dlp.
+		if strings.Contains(strings.ToLower(msg), "requested format is not available") {
+			classified = ErrNoFormats
+		}
+		// Queda en el registro con los avisos de yt-dlp: es lo único que
+		// explica por qué falló.
+		logbus.Warn(logbus.CatDownloads, i18n.T("youtube.probeFailed", id, UserMessage(classified)), probeDiagnostics(stderr.String()))
+		return VideoInfo{}, classified
 	}
 	info, err := ParseInfo(stdout.Bytes())
 	if err != nil {
