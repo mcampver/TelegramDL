@@ -14,9 +14,12 @@ var (
 	ErrBadFolderName = errors.New("jly: folder name may only contain letters, digits and spaces")
 	ErrBadName       = errors.New("jly: invalid file name")
 	ErrBadPassword   = errors.New("jly: password may not contain spaces")
-	ErrBadSize       = errors.New("jly: split size must be between 1 and 1000000 MB")
+	ErrBadSize       = errors.New("jly: split size must be between 50 and 1000000 MB")
 	ErrUnknownOp     = errors.New("jly: unknown operation")
 )
+
+// MinSplitMB es el tamaño de parte más pequeño que acepta /seven.
+const MinSplitMB = 50
 
 // Op es una operación de la Pyroshell pedida desde el panel.
 type Op struct {
@@ -123,7 +126,9 @@ func (o Op) Build() (string, error) {
 		}
 		cmd := fmt.Sprintf("/seven %d", i)
 		if o.SizeMB != 0 {
-			if o.SizeMB < 1 || o.SizeMB > 1000000 {
+			// Mínimo real del bot (capturado el 2026-12-08): «de momento el
+			// mínimo de compresión es 50 MB».
+			if o.SizeMB < MinSplitMB || o.SizeMB > 1000000 {
 				return "", ErrBadSize
 			}
 			cmd += fmt.Sprintf(" %d", o.SizeMB)

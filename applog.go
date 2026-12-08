@@ -102,8 +102,11 @@ func (a *App) chatLabel(chatID int64, hints ...string) string {
 func (a *App) logDownloadStatus(item storage.DownloadItem, previous string) {
 	name := describeDownload(item)
 	origin := i18n.T("downloads.originManual")
-	if item.Source == "listener" {
+	switch item.Source {
+	case "listener":
 		origin = i18n.T("downloads.originListener")
+	case "jly":
+		origin = i18n.T("downloads.originJly")
 	}
 	context := i18n.T("downloads.context",
 		a.chatLabel(item.ChatID), item.MessageID, origin)

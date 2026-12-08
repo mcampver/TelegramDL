@@ -839,7 +839,7 @@ export default {
     newNameHint: 'No slashes and not starting with a digit.',
     moveTarget: 'Destination folder',
     splitSize: 'Parts of (MB)',
-    splitSizeHint: 'Empty = a single file. 1024 MB = 1 GB.',
+    splitSizeHint: 'Empty = a single file. Minimum 50 MB. 1024 MB = 1 GB.',
     password: 'Password (optional)',
     passwordHint: 'No spaces and not only digits.',
     cancel: 'Cancel',
@@ -863,7 +863,7 @@ export default {
       folderName: 'The name may only contain letters, digits and spaces.',
       name: 'Invalid name.',
       password: 'The password cannot contain spaces or be only digits.',
-      size: 'The size must be a number between 1 and 1000000.'
+      size: 'The size must be a number between 50 and 1000000 (bot minimum).'
     }
   }
 }

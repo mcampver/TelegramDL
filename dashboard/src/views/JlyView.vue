@@ -201,6 +201,14 @@ const downloadMessage = async (msg) => {
   }
 }
 
+// El bot a veces deja un mensaje vacío (sin texto, archivo ni botones)
+// mientras prepara otro: no aporta nada y se queda como burbuja en blanco.
+const visibleMessages = computed(() =>
+  state.value.messages.filter(
+    (m) => m.text || m.file || (m.buttons && m.buttons.length)
+  )
+)
+
 const listing = computed(() => state.value.listing)
 const entries = computed(() => listing.value?.entries || [])
 const folders = computed(() => entries.value.filter((e) => e.is_dir))
@@ -286,7 +294,7 @@ const submitDialog = async () => {
       body = { op: 'seven', index: d.entry.index }
       if (String(d.size).trim() !== '') {
         const n = Number(d.size)
-        if (!Number.isInteger(n) || n < 1 || n > 1000000) {
+        if (!Number.isInteger(n) || n < 50 || n > 1000000) {
           d.error = t('jly.bad.size')
           return
         }
@@ -618,11 +626,11 @@ const formatSize = (bytes) => {
         </div>
 
         <div ref="chatBox" class="jly-messages">
-          <p v-if="!state.messages.length" class="jly-empty">
+          <p v-if="!visibleMessages.length" class="jly-empty">
             {{ t('jly.noMessages') }}
           </p>
           <article
-            v-for="msg in state.messages"
+            v-for="msg in visibleMessages"
             :key="msg.id"
             class="jly-msg"
             :class="[msg.out ? 'out' : 'in', `kind-${msg.kind}`]"

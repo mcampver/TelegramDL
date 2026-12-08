@@ -851,7 +851,7 @@ export default {
     newNameHint: 'Sin barras y sin empezar por un número.',
     moveTarget: 'Carpeta de destino',
     splitSize: 'Partes de (MB)',
-    splitSizeHint: 'Vacío = un solo archivo. 1024 MB = 1 GB.',
+    splitSizeHint: 'Vacío = un solo archivo. Mínimo 50 MB. 1024 MB = 1 GB.',
     password: 'Contraseña (opcional)',
     passwordHint: 'Sin espacios y no solo números.',
     cancel: 'Cancelar',
@@ -875,7 +875,7 @@ export default {
       folderName: 'El nombre solo puede tener letras, números y espacios.',
       name: 'Nombre no válido.',
       password: 'La contraseña no puede tener espacios ni ser solo números.',
-      size: 'El tamaño debe ser un número entre 1 y 1000000.'
+      size: 'El tamaño debe ser un número entre 50 y 1000000 (mínimo del bot).'
     }
   }
 }
