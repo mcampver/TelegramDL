@@ -28,6 +28,7 @@ export default {
     scanner: 'Historical',
     logs: 'Logs',
     settings: 'Settings',
+    jly: 'JLY',
     openMenu: 'Open menu'
   },
 
@@ -709,5 +710,78 @@ export default {
       'The application continues running in the background in the system tray.',
     completedTitle: 'Downloads completed',
     completedBody: 'All downloads in the queue have finished successfully.'
+  },
+
+  jly: {
+    kicker: 'JLySearch bot',
+    title: 'JLY · Pyroshell',
+    subtitle:
+      'Drive @JLySearch_bot without typing commands: your cloud folder, compression, uploads and downloads.',
+    shell: 'Pyroshell',
+    chat: 'Chat with the bot',
+    plan: 'Plan',
+    time: 'Time',
+    code: 'Code',
+    location: 'Location',
+    refresh: 'Refresh',
+    back: 'Up one level',
+    newFolder: 'New folder',
+    botSettings: 'Bot settings',
+    help: 'Guide',
+    emptyFolder: 'Empty folder',
+    noListing: 'No listing yet. Press Refresh to ask for /ls.',
+    open: 'Open',
+    downloadToPc: 'Download to PC',
+    downloadToPcHint:
+      'Asks the bot to upload it to Telegram (/upload) and tgdown downloads it automatically. The bot removes it from the Pyroshell after uploading.',
+    openLink: 'Open direct link',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    rename: 'Rename',
+    compress: 'Compress',
+    move: 'Move to…',
+    delete: 'Delete',
+    deleteSelection: 'Delete selection ({n})',
+    selectionNotContiguous:
+      'Only a continuous range can be deleted (for example 2 to 5).',
+    deleteAll: 'Empty Pyroshell',
+    deleteAllConfirm:
+      'EVERYTHING in your Pyroshell on the bot server will be deleted. This cannot be undone. Type DELETE to confirm.',
+    deleteAllWord: 'DELETE',
+    deleteConfirm: 'Delete “{name}” from the Pyroshell? This cannot be undone.',
+    deleteRangeConfirm:
+      'Delete items {from} to {to} from the Pyroshell? This cannot be undone.',
+    folderName: 'Folder name',
+    folderNameHint: 'Letters, digits and spaces only (bot rule).',
+    newName: 'New name',
+    newNameHint: 'No slashes and not starting with a digit.',
+    moveTarget: 'Destination folder',
+    splitSize: 'Parts of (MB)',
+    splitSizeHint: 'Empty = a single file. 1024 MB = 1 GB.',
+    password: 'Password (optional)',
+    passwordHint: 'No spaces and not only digits.',
+    cancel: 'Cancel',
+    confirm: 'OK',
+    send: 'Send',
+    inputPlaceholder:
+      'Paste a YouTube link, direct link, magnet, t.me… or type a command',
+    sending: 'Sending…',
+    sentOk: 'Sent to the bot',
+    queued: 'In the download queue',
+    download: 'Download',
+    expecting: 'Waiting for the bot files to download them automatically…',
+    notReady: 'Could not reach the bot',
+    loading: 'Loading the chat with the bot…',
+    noMessages: 'No messages yet',
+    you: 'You',
+    bot: 'JLY',
+    edited: 'edited',
+    clickSent: 'Button pressed',
+    bad: {
+      folderName: 'The name may only contain letters, digits and spaces.',
+      name: 'Invalid name.',
+      password: 'The password cannot contain spaces or be only digits.',
+      size: 'The size must be a number between 1 and 1000000.'
+    }
   }
 }

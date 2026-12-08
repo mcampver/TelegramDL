@@ -12,6 +12,7 @@ import DownloadsView from './views/DownloadsView.vue'
 import ListenerView from './views/ListenerView.vue'
 import ScannerView from './views/ScannerView.vue'
 import LogsView from './views/LogsView.vue'
+import JlyView from './views/JlyView.vue'
 import SettingsView from './views/SettingsView.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import AuthWizard from './components/AuthWizard.vue'
@@ -41,6 +42,7 @@ import {
   Power,
   Radio,
   ScrollText,
+  CloudServer,
   Search,
   Settings2,
   UserCheck,
@@ -76,6 +78,8 @@ const sessionStats = reactive({ completed: 0, failed: 0, skipped: 0 })
 // Último ID del registro conocido por el servidor. Cambia en cada snapshot y
 // es la señal que usa la vista de logs para pedir solo lo nuevo.
 const logsSeq = ref(0)
+// Revisión del chat con @JLySearch_bot; JlyView recarga cuando cambia.
+const jlyRev = ref(0)
 const loading = ref(false)
 const message = ref('')
 const error = ref('')
@@ -857,6 +861,7 @@ const viewTitle = computed(
       downloads: t('nav.downloads'),
       listener: t('nav.listener'),
       scanner: t('nav.scanner'),
+      jly: t('nav.jly'),
       logs: t('nav.logs'),
       settings: t('nav.settings')
     })[activeView.value] || t('nav.downloads')
@@ -1095,6 +1100,9 @@ const handleStateUpdate = (data) => {
   }
   if (typeof data.logs_seq === 'number') {
     logsSeq.value = data.logs_seq
+  }
+  if (typeof data.jly_rev === 'number') {
+    jlyRev.value = data.jly_rev
   }
   if (data.disk) {
     disk.value = data.disk
@@ -1542,6 +1550,17 @@ onUnmounted(() => {
               <Search :size="16" /> {{ t('nav.scanner') }}
             </button>
             <button
+              :class="{ selected: activeView === 'jly' }"
+              @click="
+                () => {
+                  activeView = 'jly'
+                  mobileMenuOpen = false
+                }
+              "
+            >
+              <CloudServer :size="16" /> {{ t('nav.jly') }}
+            </button>
+            <button
               :class="{ selected: activeView === 'logs' }"
               @click="
                 () => {
@@ -1767,6 +1786,13 @@ onUnmounted(() => {
               :settings="settings"
             />
           </KeepAlive>
+
+          <JlyView
+            v-show="activeView === 'jly'"
+            :active="activeView === 'jly'"
+            :notify="showMessage"
+            :jly-rev="jlyRev"
+          />
 
           <LogsView
             v-show="activeView === 'logs'"

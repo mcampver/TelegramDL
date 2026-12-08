@@ -509,4 +509,17 @@ var messagesEN = map[string]string{
 	// Server-specific errors (pkg/server)
 	"server.shutdownToolNotFound": "no shutdown tool found (systemctl/shutdown)",
 	"server.openErrorCode":        "code %d (%v)",
+
+	// @JLySearch_bot integration (pkg/server/jly.go)
+	"jly.badIndex":      "invalid item number",
+	"jly.badRange":      "invalid range: the end must be greater than or equal to the start",
+	"jly.badFolderName": "folder names may only contain letters, digits and spaces",
+	"jly.badName":       "invalid name: it cannot be empty, contain slashes or start with a digit",
+	"jly.badPassword":   "the password cannot contain spaces or be only digits",
+	"jly.badSize":       "each part must be between 1 and 1000000 MB",
+	"jly.unknownOp":     "unknown operation",
+	"jly.emptyText":     "the message is empty",
+	"jly.textTooLong":   "the message is longer than 4096 characters",
+	"jly.sent":          "Sent to @JLySearch_bot: %s",
+	"jly.queued":        "File from @JLySearch_bot queued: %s",
 }

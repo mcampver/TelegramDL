@@ -510,4 +510,17 @@ var messagesES = map[string]string{
 	// Errores específicos del servidor (pkg/server)
 	"server.shutdownToolNotFound": "no se encontró ninguna herramienta de apagado (systemctl/shutdown)",
 	"server.openErrorCode":        "código %d (%v)",
+
+	// Integración con @JLySearch_bot (pkg/server/jly.go)
+	"jly.badIndex":      "número de elemento no válido",
+	"jly.badRange":      "el rango no es válido: el final debe ser mayor o igual que el inicio",
+	"jly.badFolderName": "el nombre de carpeta solo puede tener letras, números y espacios",
+	"jly.badName":       "nombre no válido: no puede estar vacío, llevar barras ni empezar por un número",
+	"jly.badPassword":   "la contraseña no puede tener espacios ni ser solo números",
+	"jly.badSize":       "el tamaño de cada parte debe estar entre 1 y 1000000 MB",
+	"jly.unknownOp":     "operación desconocida",
+	"jly.emptyText":     "el mensaje está vacío",
+	"jly.textTooLong":   "el mensaje supera los 4096 caracteres",
+	"jly.sent":          "Enviado a @JLySearch_bot: %s",
+	"jly.queued":        "Archivo de @JLySearch_bot en cola: %s",
 }

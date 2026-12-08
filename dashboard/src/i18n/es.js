@@ -30,6 +30,7 @@ export default {
     scanner: 'Histórico',
     logs: 'Logs',
     settings: 'Ajustes',
+    jly: 'JLY',
     openMenu: 'Abrir menú'
   },
 
@@ -721,5 +722,78 @@ export default {
       'La aplicación sigue ejecutándose en segundo plano en la bandeja del sistema.',
     completedTitle: 'Descargas completadas',
     completedBody: 'Todas las descargas de la cola han finalizado con éxito.'
+  },
+
+  jly: {
+    kicker: 'Bot JLySearch',
+    title: 'JLY · Pyroshell',
+    subtitle:
+      'Controla @JLySearch_bot sin escribir comandos: tu carpeta en la nube, compresión, subidas y descargas.',
+    shell: 'Pyroshell',
+    chat: 'Chat con el bot',
+    plan: 'Plan',
+    time: 'Tiempo',
+    code: 'Código',
+    location: 'Ubicación',
+    refresh: 'Actualizar',
+    back: 'Subir un nivel',
+    newFolder: 'Nueva carpeta',
+    botSettings: 'Ajustes del bot',
+    help: 'Guía',
+    emptyFolder: 'Carpeta vacía',
+    noListing: 'Todavía no hay listado. Pulsa Actualizar para pedir /ls.',
+    open: 'Abrir',
+    downloadToPc: 'Descargar al PC',
+    downloadToPcHint:
+      'Le pide al bot que lo suba a Telegram (/upload) y tgdown lo baja solo. El bot lo borra de la Pyroshell al subirlo.',
+    openLink: 'Abrir enlace directo',
+    copyLink: 'Copiar enlace',
+    linkCopied: 'Enlace copiado',
+    rename: 'Renombrar',
+    compress: 'Comprimir',
+    move: 'Mover a…',
+    delete: 'Eliminar',
+    deleteSelection: 'Eliminar selección ({n})',
+    selectionNotContiguous:
+      'Solo se puede borrar un rango seguido (por ejemplo 2 a 5).',
+    deleteAll: 'Vaciar Pyroshell',
+    deleteAllConfirm:
+      'Se borrará TODO el contenido de tu Pyroshell en el servidor del bot. No se puede deshacer. Escribe BORRAR para confirmar.',
+    deleteAllWord: 'BORRAR',
+    deleteConfirm: '¿Eliminar «{name}» de la Pyroshell? No se puede deshacer.',
+    deleteRangeConfirm:
+      '¿Eliminar los elementos {from} a {to} de la Pyroshell? No se puede deshacer.',
+    folderName: 'Nombre de la carpeta',
+    folderNameHint: 'Solo letras, números y espacios (regla del bot).',
+    newName: 'Nuevo nombre',
+    newNameHint: 'Sin barras y sin empezar por un número.',
+    moveTarget: 'Carpeta de destino',
+    splitSize: 'Partes de (MB)',
+    splitSizeHint: 'Vacío = un solo archivo. 1024 MB = 1 GB.',
+    password: 'Contraseña (opcional)',
+    passwordHint: 'Sin espacios y no solo números.',
+    cancel: 'Cancelar',
+    confirm: 'Aceptar',
+    send: 'Enviar',
+    inputPlaceholder:
+      'Pega un enlace de YouTube, enlace directo, magnet, t.me… o escribe un comando',
+    sending: 'Enviando…',
+    sentOk: 'Enviado al bot',
+    queued: 'En cola de descargas',
+    download: 'Descargar',
+    expecting: 'Esperando los archivos del bot para descargarlos solos…',
+    notReady: 'No se pudo conectar con el bot',
+    loading: 'Cargando el chat con el bot…',
+    noMessages: 'Sin mensajes todavía',
+    you: 'Tú',
+    bot: 'JLY',
+    edited: 'editado',
+    clickSent: 'Botón pulsado',
+    bad: {
+      folderName: 'El nombre solo puede tener letras, números y espacios.',
+      name: 'Nombre no válido.',
+      password: 'La contraseña no puede tener espacios ni ser solo números.',
+      size: 'El tamaño debe ser un número entre 1 y 1000000.'
+    }
   }
 }

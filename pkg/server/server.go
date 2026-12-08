@@ -30,6 +30,7 @@ import (
 	"tgdown/pkg/config"
 	"tgdown/pkg/downloader"
 	"tgdown/pkg/i18n"
+	"tgdown/pkg/jly"
 	"tgdown/pkg/listener"
 	"tgdown/pkg/logbus"
 	"tgdown/pkg/notifier"
@@ -124,6 +125,9 @@ type Server struct {
 	pendingBotChoices  map[string]botChoiceData
 	lastBotChatID      int64
 	lastBotChatName    string
+
+	// jly es la integración con @JLySearch_bot (ver jly.go).
+	jly *jly.Service
 }
 
 type botChoiceData struct {
@@ -199,6 +203,7 @@ func NewServer(
 
 	s.apiToken = s.loadOrCreateToken()
 
+	s.initJly()
 	s.registerRoutes(s.mux)
 
 	// Escuchar cambios de estado en el motor de descargas para emitir a los WebSockets
@@ -1402,6 +1407,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/listener/update-filename", s.handleListenerUpdateFilename)
 	mux.HandleFunc("/api/listener/reorder", s.handleListenerReorder)
 
+	// Integración con @JLySearch_bot
+	s.registerJlyRoutes(mux)
+
 	// Scanner / Histórico
 	mux.HandleFunc("/api/scanner/search", s.handleScannerSearch)
 	mux.HandleFunc("/api/scanner/download", s.handleScannerDownload)
@@ -1692,6 +1700,7 @@ func (s *Server) buildStateSnapshot() map[string]any {
 		"speed_bytes":  speedBytes,
 		"disk":         disk,
 		"logs_seq":     logbus.LastID(),
+		"jly_rev":      s.jly.Rev(),
 		"update":       updateInfo,
 		"server_time":  float64(time.Now().Unix()),
 		"session_stats": map[string]any{

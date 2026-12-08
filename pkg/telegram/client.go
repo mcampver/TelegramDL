@@ -114,6 +114,12 @@ type ClientManager struct {
 	chatNames            map[int64]string
 	chatUsernames        map[int64]string
 	onGenericMessage     func(ctx context.Context, entities tg.Entities, msg *tg.Message) error
+	// messageObservers y deleteObservers reciben una copia de cada mensaje
+	// entrante/editado y de cada borrado, además del callback de la escucha.
+	// Los usa la integración con @JLySearch_bot para seguir su chat en vivo
+	// sin quitarle el callback único a la escucha.
+	messageObservers []func(msg *tg.Message)
+	deleteObservers  []func(ids []int)
 
 	proxyEnabled        bool
 	proxyType           string
@@ -577,6 +583,23 @@ func (cm *ClientManager) SetMessageCallback(cb func(ctx context.Context, entitie
 	cm.onGenericMessage = cb
 }
 
+// AddMessageObserver registra fn para recibir cada mensaje nuevo o editado
+// que llegue por updates. fn se llama en la goroutine de updates: debe volver
+// rápido y no bloquear.
+func (cm *ClientManager) AddMessageObserver(fn func(msg *tg.Message)) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	cm.messageObservers = append(cm.messageObservers, fn)
+}
+
+// AddDeleteObserver registra fn para recibir los IDs de mensajes borrados en
+// chats privados y grupos básicos (UpdateDeleteMessages).
+func (cm *ClientManager) AddDeleteObserver(fn func(ids []int)) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	cm.deleteObservers = append(cm.deleteObservers, fn)
+}
+
 // registerUpdateHandlers suscribe el dispatcher a los updates de mensajes.
 // El manager de updates recibe el dispatcher, pero sin handlers registrados
 // los UpdateNewMessage/UpdateNewChannelMessage se descartan en silencio y la
@@ -597,6 +620,15 @@ func (cm *ClientManager) registerUpdateHandlers() {
 	cm.dispatcher.OnEditChannelMessage(func(ctx context.Context, entities tg.Entities, update *tg.UpdateEditChannelMessage) error {
 		return cm.dispatchIncomingMessage(ctx, entities, update.Message)
 	})
+	cm.dispatcher.OnDeleteMessages(func(_ context.Context, _ tg.Entities, update *tg.UpdateDeleteMessages) error {
+		cm.mu.RLock()
+		observers := append(([]func(ids []int))(nil), cm.deleteObservers...)
+		cm.mu.RUnlock()
+		for _, fn := range observers {
+			fn(update.Messages)
+		}
+		return nil
+	})
 	cm.dispatcherRegistered = true
 }
 
@@ -611,7 +643,11 @@ func (cm *ClientManager) dispatchIncomingMessage(ctx context.Context, entities t
 	}
 	cm.mu.RLock()
 	cb := cm.onGenericMessage
+	observers := append(([]func(msg *tg.Message))(nil), cm.messageObservers...)
 	cm.mu.RUnlock()
+	for _, fn := range observers {
+		fn(msg)
+	}
 	if cb != nil {
 		return cb(ctx, entities, msg)
 	}
