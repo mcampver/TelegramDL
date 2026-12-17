@@ -80,6 +80,10 @@ type AppUpdater struct {
 	// rateLimitUntil marca hasta cuándo GitHub nos tiene cortados por exceso de
 	// peticiones. Mientras no pase esa hora no tiene sentido volver a preguntar.
 	rateLimitUntil time.Time
+
+	// customBuild no vacío = compilación propia (config.CustomBuild). Nunca se
+	// sustituye sola por la oficial: perdería sus funciones extra.
+	customBuild string
 }
 
 // errRateLimited distingue el "GitHub no nos deja preguntar ahora mismo" de un
@@ -87,9 +91,10 @@ type AppUpdater struct {
 // solo con el tiempo.
 var errRateLimited = errors.New("GitHub rate limited update requests")
 
-const (
-	githubAPI = "https://api.github.com"
+// githubAPI es variable solo para que los tests apunten a un servidor falso.
+var githubAPI = "https://api.github.com"
 
+const (
 	// noDataTimeout es cuánto se tolera que una descarga no reciba un solo
 	// byte antes de darla por colgada. Sin esto, una conexión que se queda a
 	// medias dejaba la actualización en "descargando" para siempre.
@@ -132,6 +137,7 @@ func NewAppUpdater() *AppUpdater {
 	u := &AppUpdater{
 		currentVersion: config.AppVersion,
 		repoURL:        config.GithubRepo,
+		customBuild:    config.CustomBuild,
 		progress: Progress{
 			Status: "idle",
 		},
@@ -547,6 +553,22 @@ func (u *AppUpdater) CheckForUpdate() (*ReleaseInfo, *ReleaseAsset, error) {
 		return info, nil, nil
 	}
 
+	// Compilación propia: se avisa en el registro (una vez por versión) pero
+	// no se devuelve el ejecutable, así el panel no muestra el aviso
+	// obligatorio ni /api/update/install puede reemplazarla.
+	if u.customBuild != "" {
+		u.mu.Lock()
+		alreadyAnnounced := u.announcedVersion == rel.TagName
+		u.announcedVersion = rel.TagName
+		u.mu.Unlock()
+		if !alreadyAnnounced {
+			logbus.Warn(logbus.CatUpdater,
+				i18n.T("updater.customBuildSkip", rel.TagName),
+				i18n.T("updater.customBuildSkipDetail", u.customBuild, u.currentVersion))
+		}
+		return info, nil, nil
+	}
+
 	asset := assetForThisSystem(rel.Assets)
 	if asset == nil {
 		u.routineLog(first, i18n.T("updater.noAsset"),
@@ -585,6 +607,9 @@ func (u *AppUpdater) CheckForUpdate() (*ReleaseInfo, *ReleaseAsset, error) {
 func (u *AppUpdater) InstallUpdate(rel *ReleaseInfo) error {
 	if rel == nil || strings.TrimSpace(rel.asset.DownloadURL) == "" {
 		return errors.New(i18n.T("updater.updateInfoInvalid"))
+	}
+	if u.customBuild != "" {
+		return errors.New(i18n.T("updater.customBuildRefused", u.customBuild))
 	}
 	asset := rel.asset
 
